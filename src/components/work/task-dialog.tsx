@@ -1,0 +1,499 @@
+"use client";
+
+import { zodResolver } from "@hookform/resolvers/zod";
+import {
+  Archive,
+  CalendarClock,
+  CalendarPlus,
+  Check,
+  Flag,
+  Lightbulb,
+  Plus,
+  Trash2,
+  X,
+} from "lucide-react";
+import { useState, useTransition } from "react";
+import { useForm } from "react-hook-form";
+import { toast } from "sonner";
+import type { z } from "zod";
+import { EventDialog } from "@/components/calendar/event-dialog";
+import { Button } from "@/components/ui/button";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { DatePicker } from "@/components/ui/date-picker";
+import { Field, Input, inputClasses, Textarea } from "@/components/ui/field";
+import { Modal } from "@/components/ui/modal";
+import { type BoardTask, checklistProgress } from "@/lib/board";
+import { defaultEndMinute } from "@/lib/calendar-layout";
+import {
+  formatLongDate,
+  formatTimeRange,
+  localNowMinutes,
+  MINUTES_PER_DAY,
+} from "@/lib/dates";
+import { cleanLabels, MAX_LABELS } from "@/lib/labels";
+import { updateTaskSchema } from "@/lib/schemas";
+import { cn } from "@/lib/utils";
+import { deleteTask, updateTask } from "@/server/actions/tasks";
+import { isTempId, useBoard } from "./board-context";
+
+type TaskForm = z.input<typeof updateTaskSchema>;
+type TaskData = z.infer<typeof updateTaskSchema>;
+
+/** Detalhes da tarefa: título, descrição, coluna e checklist. */
+export function TaskDialog({
+  taskId,
+  onClose,
+}: {
+  taskId: string | null;
+  onClose: () => void;
+}) {
+  const { columns } = useBoard();
+  const task = taskId
+    ? columns.flatMap((c) => c.tasks).find((t) => t.id === taskId)
+    : undefined;
+
+  return (
+    <Modal
+      open={!!task}
+      onClose={onClose}
+      title={task ? "Detalhes da tarefa" : ""}
+      size="lg"
+    >
+      {task ? (
+        <TaskDetails key={task.id} task={task} onClose={onClose} />
+      ) : null}
+    </Modal>
+  );
+}
+
+function TaskDetails({
+  task,
+  onClose,
+}: {
+  task: BoardTask;
+  onClose: () => void;
+}) {
+  const board = useBoard();
+  const [pendente, startTransition] = useTransition();
+  const [confirmarExclusao, setConfirmarExclusao] = useState(false);
+  const [reservando, setReservando] = useState(false);
+  const proximaHora = Math.min(
+    (Math.floor(localNowMinutes() / 60) + 1) * 60,
+    MINUTES_PER_DAY - 60,
+  );
+  const [novaSubtarefa, setNovaSubtarefa] = useState("");
+  const progresso = checklistProgress(task.subtasks);
+
+  const {
+    register,
+    handleSubmit,
+    formState: { errors, isDirty },
+    reset,
+  } = useForm<TaskForm, unknown, TaskData>({
+    resolver: zodResolver(updateTaskSchema),
+    defaultValues: {
+      id: task.id,
+      title: task.title,
+      description: task.description ?? "",
+    },
+  });
+
+  const gravar = (fecharDepois: boolean) =>
+    handleSubmit((dados) => {
+      startTransition(async () => {
+        const r = await updateTask(dados);
+        if (!r.ok) {
+          toast.error(r.error);
+          return;
+        }
+        reset({ ...dados, description: dados.description ?? "" });
+        toast.success("Tarefa atualizada.");
+        if (fecharDepois) onClose();
+      });
+    });
+  const salvar = gravar(false);
+
+  /** OK: fecha; se o título ou a descrição mudaram, salva antes. */
+  const concluir = () => (isDirty ? gravar(true)() : onClose());
+
+  const adicionar = async () => {
+    const titulo = novaSubtarefa.trim();
+    if (!titulo) return;
+    setNovaSubtarefa("");
+    const ok = await board.addSubtask(task.id, titulo);
+    if (!ok) setNovaSubtarefa(titulo);
+  };
+
+  const excluir = () => {
+    startTransition(async () => {
+      const r = await deleteTask({ id: task.id });
+      if (!r.ok) {
+        toast.error(r.error);
+        return;
+      }
+      setConfirmarExclusao(false);
+      toast.success("Tarefa excluída.");
+      onClose();
+    });
+  };
+
+  return (
+    <div className="flex flex-col gap-5">
+      <form onSubmit={salvar} className="flex flex-col gap-4" noValidate>
+        <Field
+          label="Título"
+          htmlFor="task-title"
+          error={errors.title?.message}
+        >
+          <Input
+            id="task-title"
+            aria-invalid={errors.title ? true : undefined}
+            {...register("title")}
+          />
+        </Field>
+        <Field
+          label="Descrição"
+          htmlFor="task-description"
+          error={errors.description?.message}
+        >
+          <Textarea
+            id="task-description"
+            rows={3}
+            placeholder="Contexto, links, critérios de pronto…"
+            {...register("description")}
+          />
+        </Field>
+        {isDirty ? (
+          <div className="flex justify-end gap-2">
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => reset()}
+              disabled={pendente}
+            >
+              Descartar
+            </Button>
+            <Button type="submit" size="sm" disabled={pendente}>
+              {pendente ? "Salvando…" : "Salvar alterações"}
+            </Button>
+          </div>
+        ) : null}
+      </form>
+
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Field label="Coluna" htmlFor="task-column">
+          <select
+            id="task-column"
+            value={task.columnId}
+            onChange={(e) => board.moveTaskTo(task.id, e.target.value)}
+            className={cn(inputClasses, "appearance-none")}
+          >
+            {board.columns.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.title}
+              </option>
+            ))}
+          </select>
+        </Field>
+
+        <Field
+          label="Prazo"
+          htmlFor="task-due-date"
+          hint="Dia em que a tarefa deve estar pronta."
+        >
+          {task.dueDate ? (
+            <div className="flex min-w-0 gap-2">
+              <div className="min-w-0 flex-1">
+                <DatePicker
+                  id="task-due-date"
+                  value={task.dueDate}
+                  onChange={(iso) => board.setDueDate(task.id, iso)}
+                />
+              </div>
+              <Button
+                variant="ghost"
+                size="icon"
+                className="size-10"
+                onClick={() => board.setDueDate(task.id, null)}
+                aria-label="Remover prazo"
+                title="Remover prazo"
+              >
+                <X className="size-4" />
+              </Button>
+            </div>
+          ) : (
+            <Button
+              id="task-due-date"
+              variant="outline"
+              className="w-full justify-start"
+              onClick={() => board.setDueDate(task.id, board.today)}
+            >
+              <CalendarPlus className="size-4" />
+              Definir prazo
+            </Button>
+          )}
+        </Field>
+      </div>
+
+      <LabelsField
+        key={task.labels.join(",")}
+        labels={task.labels}
+        onChange={(labels) => board.setLabels(task.id, labels)}
+      />
+
+      <Button
+        variant="outline"
+        className="w-full justify-start"
+        onClick={() => setReservando(true)}
+      >
+        <CalendarClock className="size-4" />
+        Reservar horário na agenda para esta tarefa
+      </Button>
+
+      <button
+        type="button"
+        role="switch"
+        aria-checked={task.priority}
+        onClick={() => board.setPriority(task.id, !task.priority)}
+        className={cn(
+          "flex items-center gap-3 rounded-2xl border p-3 text-left transition-colors",
+          task.priority
+            ? "border-accent/40 bg-accent-soft"
+            : "border-border hover:bg-surface-muted",
+        )}
+      >
+        <span
+          className={cn(
+            "grid size-9 shrink-0 place-items-center rounded-xl",
+            task.priority
+              ? "bg-accent text-accent-foreground"
+              : "bg-surface-muted text-muted-foreground",
+          )}
+        >
+          <Flag className={cn("size-4", task.priority && "fill-current")} />
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block text-sm font-medium">Prioritária</span>
+          <span className="block text-xs text-muted-foreground">
+            Destaca o card no quadro para não passar despercebido.
+          </span>
+        </span>
+        <span
+          aria-hidden
+          className={cn(
+            "relative h-6 w-10 shrink-0 rounded-full transition-colors",
+            task.priority ? "bg-accent" : "bg-border-strong",
+          )}
+        >
+          <span
+            className={cn(
+              "absolute top-0.5 size-5 rounded-full bg-white shadow transition-[left]",
+              task.priority ? "left-4.5" : "left-0.5",
+            )}
+          />
+        </span>
+      </button>
+
+      <section className="flex flex-col gap-3">
+        <div className="flex items-center justify-between gap-2">
+          <h3 className="text-xs font-medium text-muted-foreground">
+            Checklist
+            {progresso.total > 0 ? (
+              <span className="ml-2 tabular-nums">
+                {progresso.done}/{progresso.total} · {progresso.percent}%
+              </span>
+            ) : null}
+          </h3>
+        </div>
+        <p className="text-xs text-muted-foreground">
+          Quando todos os itens forem marcados, o card avança sozinho para a
+          próxima coluna à direita.
+        </p>
+
+        {task.subtasks.length > 0 ? (
+          <ul className="flex flex-col gap-1">
+            {task.subtasks.map((s) => {
+              const provisoria = isTempId(s.id);
+              return (
+                <li
+                  key={s.id}
+                  className="group flex min-w-0 items-center gap-2 rounded-lg px-1 py-1 hover:bg-surface-muted"
+                >
+                  <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 text-sm">
+                    <input
+                      type="checkbox"
+                      checked={s.done}
+                      disabled={provisoria}
+                      onChange={(e) =>
+                        board.toggleSubtask(task.id, s.id, e.target.checked)
+                      }
+                      className="peer sr-only"
+                    />
+                    <span
+                      aria-hidden
+                      className={cn(
+                        "grid size-5 shrink-0 place-items-center rounded-md border border-border-strong peer-focus-visible:ring-2 peer-focus-visible:ring-accent",
+                        s.done && "border-success bg-success text-white",
+                      )}
+                    >
+                      {s.done ? (
+                        <Check className="size-3.5" strokeWidth={3} />
+                      ) : null}
+                    </span>
+                    <span
+                      className={cn(
+                        "min-w-0 truncate",
+                        s.done && "text-muted-foreground line-through",
+                        provisoria && "opacity-60",
+                      )}
+                      title={s.title}
+                    >
+                      {s.title}
+                    </span>
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => board.removeSubtask(task.id, s.id)}
+                    disabled={provisoria}
+                    aria-label={`Remover “${s.title}”`}
+                    className="grid size-7 shrink-0 place-items-center rounded-md text-muted-foreground opacity-0 group-hover:opacity-100 hover:text-danger focus-visible:opacity-100 max-md:opacity-100"
+                  >
+                    <X className="size-4" />
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        ) : null}
+
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            void adicionar();
+          }}
+          className="flex gap-2"
+        >
+          <Input
+            value={novaSubtarefa}
+            onChange={(e) => setNovaSubtarefa(e.target.value)}
+            placeholder="Adicionar item à checklist"
+            aria-label="Novo item da checklist"
+            maxLength={200}
+          />
+          <Button
+            type="submit"
+            variant="outline"
+            disabled={!novaSubtarefa.trim()}
+          >
+            <Plus className="size-4" />
+            Adicionar
+          </Button>
+        </form>
+      </section>
+
+      <div className="flex flex-wrap items-center gap-2 border-t border-border pt-4">
+        {task.ideaId ? (
+          <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
+            <Lightbulb className="size-3.5 text-accent-text" />
+            Criada a partir de uma ideia
+          </span>
+        ) : null}
+        <div className="ml-auto flex flex-wrap gap-2">
+          <Button
+            variant="ghost"
+            onClick={() => board.archiveTask(task.id)}
+            disabled={pendente}
+            title="Tira do quadro sem excluir; dá para restaurar depois"
+          >
+            <Archive className="size-4" />
+            Arquivar
+          </Button>
+          <Button
+            variant="danger-ghost"
+            onClick={() => setConfirmarExclusao(true)}
+            disabled={pendente}
+          >
+            <Trash2 className="size-4" />
+            Excluir tarefa
+          </Button>
+          <Button onClick={concluir} disabled={pendente} className="min-w-20">
+            {pendente && isDirty ? "Salvando…" : "OK"}
+          </Button>
+        </div>
+      </div>
+
+      <ConfirmDialog
+        open={confirmarExclusao}
+        title="Excluir tarefa?"
+        description={`“${task.title}” e a checklist dela serão excluídas. Não dá para desfazer.`}
+        pending={pendente}
+        onConfirm={excluir}
+        onClose={() => setConfirmarExclusao(false)}
+      />
+
+      <EventDialog
+        state={
+          reservando
+            ? {
+                mode: "create",
+                fromTask: task.title,
+                defaults: {
+                  title: task.title.slice(0, 120),
+                  date: board.today,
+                  startMinute: proximaHora,
+                  endMinute: defaultEndMinute(proximaHora),
+                  color: "GREEN",
+                  taskId: task.id,
+                },
+              }
+            : null
+        }
+        onClose={() => setReservando(false)}
+        onCreated={(evento) =>
+          toast.success(
+            `Horário reservado: ${formatLongDate(evento.date)}, ${formatTimeRange(evento.startMinute, evento.endMinute)}.`,
+          )
+        }
+      />
+    </div>
+  );
+}
+
+/** Etiquetas separadas por vírgula; grava ao sair do campo ou com Enter. */
+function LabelsField({
+  labels,
+  onChange,
+}: {
+  labels: string[];
+  onChange: (labels: string[]) => void;
+}) {
+  const [texto, setTexto] = useState(labels.join(", "));
+
+  const gravar = () => {
+    const novas = cleanLabels(texto.split(","));
+    setTexto(novas.join(", "));
+    if (novas.join(",") !== labels.join(",")) onChange(novas);
+  };
+
+  return (
+    <Field
+      label="Etiquetas"
+      htmlFor="task-labels"
+      hint={`Separe por vírgula (cliente, projeto…). Até ${MAX_LABELS}; cada uma ganha uma cor.`}
+    >
+      <Input
+        id="task-labels"
+        value={texto}
+        placeholder="cliente x, site"
+        onChange={(e) => setTexto(e.target.value)}
+        onBlur={gravar}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") {
+            e.preventDefault();
+            gravar();
+          }
+        }}
+      />
+    </Field>
+  );
+}

@@ -16,6 +16,10 @@ const nextConfig: NextConfig = {
       },
     },
   },
+  async redirects() {
+    // O app abre no calendário (Agenda).
+    return [{ source: "/", destination: "/calendar", permanent: false }];
+  },
 };
 
 export default nextConfig;

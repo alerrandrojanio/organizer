@@ -1,26 +1,159 @@
+/* O Clerk injeta os estilos na camada "clerk", antes das utilities: assim as
+   classes do Tailwind passadas em `appearance.elements` têm prioridade. */
+@layer theme, base, clerk, components, utilities;
+
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
+/* Tema escolhido pelo usuário em <html data-theme="light|dark">. */
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+
+/* Paleta do design em anexo: creme, areia e terracota (claro). O escuro usa
+   a mesma família em versão carvão quente. */
+:root,
+[data-theme="light"] {
+  color-scheme: light;
+  --background: #f8f5ee;
+  --dot: #e6dfd1;
+  --foreground: #3a2e26;
+  --muted-foreground: #7a6d60;
+  --sidebar: #f2ece1;
+  --surface: #fffdf8;
+  --surface-muted: #f4efe5;
+  --weekend: #f5f0e6;
+  --border: #e9e2d4;
+  --border-strong: #e2d9c8;
+  --grid: #ede7db;
+  --accent: #bb5a39; /* terracota do design, um tom mais fechado: texto branco legível */
+  --accent-foreground: #ffffff;
+  --accent-text: #b8552f;
+  --accent-soft: #f4dbcf;
+  --mic: #c8623f;
+  --mic-foreground: #ffffff;
+  --danger: #b83a2b;
+  --danger-soft: #f9e2dd;
+  --success: #6a8a43;
+
+  --ev-neutral: #f1e3cb;
+  --ev-neutral-fg: #3a2e26;
+  --ev-neutral-border: #e4d1b2;
+  --ev-purple: #e7dfec;
+  --ev-purple-fg: #3a2e26;
+  --ev-purple-border: #d6c9df;
+  --ev-orange: #f3dacf;
+  --ev-orange-fg: #3a2e26;
+  --ev-orange-border: #e8c3b4;
+  --ev-green: #dce6c9;
+  --ev-green-fg: #3a2e26;
+  --ev-green-border: #c6d5ab;
+  --ev-blue: #dbe5ea;
+  --ev-blue-fg: #3a2e26;
+  --ev-blue-border: #c3d3dc;
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+  --background: #1b1815;
+  --dot: #26221d;
+  --foreground: #efe7dc;
+  --muted-foreground: #a6998a;
+  --sidebar: #201c18;
+  --surface: #24201b;
+  --surface-muted: #2e2923;
+  --weekend: #29241f;
+  --border: #3a332b;
+  --border-strong: #463e34;
+  --grid: #302a24;
+  --accent: #b85a38;
+  --accent-foreground: #ffffff;
+  --accent-text: #e48c68;
+  --accent-soft: #48291f;
+  --mic: #cf6a45;
+  --mic-foreground: #ffffff;
+  --danger: #e57a66;
+  --danger-soft: #3d221d;
+  --success: #9cbc72;
+
+  --ev-neutral: #45392a;
+  --ev-neutral-fg: #f3e8d6;
+  --ev-neutral-border: #574834;
+  --ev-purple: #3a3240;
+  --ev-purple-fg: #ece3f2;
+  --ev-purple-border: #4a4052;
+  --ev-orange: #4f2e24;
+  --ev-orange-fg: #f7e2d8;
+  --ev-orange-border: #643a2d;
+  --ev-green: #35402a;
+  --ev-green-fg: #e6eed8;
+  --ev-green-border: #445335;
+  --ev-blue: #2b363d;
+  --ev-blue-fg: #dfe9ee;
+  --ev-blue-border: #39474f;
 }
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-sidebar: var(--sidebar);
+  --color-surface: var(--surface);
+  --color-surface-muted: var(--surface-muted);
+  --color-weekend: var(--weekend);
+  --color-border: var(--border);
+  --color-border-strong: var(--border-strong);
+  --color-grid: var(--grid);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent-text: var(--accent-text);
+  --color-accent-soft: var(--accent-soft);
+  --color-mic: var(--mic);
+  --color-mic-foreground: var(--mic-foreground);
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+  --color-success: var(--success);
+
+  --color-ev-neutral: var(--ev-neutral);
+  --color-ev-neutral-fg: var(--ev-neutral-fg);
+  --color-ev-neutral-border: var(--ev-neutral-border);
+  --color-ev-purple: var(--ev-purple);
+  --color-ev-purple-fg: var(--ev-purple-fg);
+  --color-ev-purple-border: var(--ev-purple-border);
+  --color-ev-orange: var(--ev-orange);
+  --color-ev-orange-fg: var(--ev-orange-fg);
+  --color-ev-orange-border: var(--ev-orange-border);
+  --color-ev-green: var(--ev-green);
+  --color-ev-green-fg: var(--ev-green-fg);
+  --color-ev-green-border: var(--ev-green-border);
+  --color-ev-blue: var(--ev-blue);
+  --color-ev-blue-fg: var(--ev-blue-fg);
+  --color-ev-blue-border: var(--ev-blue-border);
+
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+body {
+  background-color: var(--background);
+  /* Textura de pontinhos do fundo, como no design. */
+  background-image: radial-gradient(var(--dot) 1px, transparent 1px);
+  background-size: 14px 14px;
+  color: var(--foreground);
+}
+
+/* Modal nativo (<dialog>): fundo escurecido e animação discreta. */
+dialog::backdrop {
+  background: rgb(0 0 0 / 0.5);
+  backdrop-filter: blur(2px);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  dialog[open] {
+    animation: dialog-in 140ms ease-out;
   }
 }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+@keyframes dialog-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.98);
+  }
 }
