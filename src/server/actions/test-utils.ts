@@ -24,6 +24,7 @@ export function createPrismaMock() {
     task: modelo(),
     subtask: modelo(),
     idea: modelo(),
+    ideaImage: modelo(),
     $transaction: vi.fn(),
   };
   prisma.$transaction.mockImplementation((arg: unknown) =>

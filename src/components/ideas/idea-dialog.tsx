@@ -12,11 +12,12 @@ import { cleanTags, MAX_TAGS } from "@/lib/ideas";
 import { updateIdeaSchema } from "@/lib/schemas";
 import type { IdeaItem } from "@/lib/types";
 import { updateIdea } from "@/server/actions/ideas";
+import { IdeaImagesEditor } from "./idea-images-editor";
 
 type IdeaForm = z.input<typeof updateIdeaSchema>;
 type IdeaData = z.infer<typeof updateIdeaSchema>;
 
-/** Edição de uma ideia (título, resumo e palavras-chave). */
+/** Edição de uma ideia (título, resumo, palavras-chave e imagens). */
 export function IdeaDialog({
   idea,
   onClose,
@@ -106,6 +107,7 @@ function IdeaEditForm({
           </Field>
         )}
       />
+      <IdeaImagesEditor ideaId={idea.id} images={idea.images} />
       <div className="flex justify-end gap-2 border-t border-border pt-4">
         <Button variant="ghost" onClick={onClose} disabled={pendente}>
           Cancelar

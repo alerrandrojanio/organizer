@@ -54,8 +54,22 @@ export type IdeaItem = {
   archived: boolean;
   /** Tarefas criadas a partir desta ideia. */
   taskCount: number;
+  /** Tarefa criada a partir da ideia (null = ainda não virou tarefa). */
+  taskId: string | null;
   /** Próximo evento agendado a partir desta ideia, "yyyy-MM-dd". */
   nextEventDate: string | null;
+  images: IdeaImageRef[];
+};
+
+/**
+ * Imagem de uma ideia (sem os bytes). `src` é a URL assinada pelo servidor
+ * ou, nas ainda não enviadas, a URL local do navegador.
+ */
+export type IdeaImageRef = {
+  id: string;
+  width: number;
+  height: number;
+  src: string;
 };
 
 export type ArchivedTask = {

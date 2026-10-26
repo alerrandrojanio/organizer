@@ -10,10 +10,17 @@ import {
 } from "@/lib/action-result";
 import { ensureUser, getUserIdOrThrow } from "@/lib/auth";
 import { cleanTags, parseIdeaInput } from "@/lib/ideas";
+import {
+  type ImageMimeType,
+  MAX_IMAGES_PER_IDEA,
+  validateImage,
+} from "@/lib/image-file";
 import { getPrisma } from "@/lib/prisma";
 import { ROUTES } from "@/lib/routes";
 import {
+  addIdeaImagesSchema,
   captureIdeaSchema,
+  captureIdeaWithImagesSchema,
   convertIdeaSchema,
   ideaFlagSchema,
   idSchema,
@@ -90,7 +97,10 @@ export async function deleteIdea(input: { id: string }): Promise<ActionResult> {
   }
 }
 
-/** "Converter em tarefa": cria um card no fim da primeira coluna do Kanban. */
+/**
+ * "Converter em tarefa": cria um card no fim da primeira coluna do Kanban.
+ * Uma ideia vira tarefa uma vez só (a tela esconde o botão; aqui é a garantia).
+ */
 export async function convertIdeaToTask(input: {
   ideaId: string;
 }): Promise<ActionResult<{ taskId: string; columnTitle: string }>> {
@@ -102,9 +112,19 @@ export async function convertIdeaToTask(input: {
   try {
     const ideia = await prisma.idea.findFirst({
       where: { id: parsed.data.ideaId, userId },
-      select: { id: true, title: true, summary: true },
+      select: {
+        id: true,
+        title: true,
+        summary: true,
+        tasks: { where: { userId }, select: { id: true }, take: 1 },
+      },
     });
     if (!ideia) return fail("Ideia não encontrada.");
+    if (ideia.tasks.length > 0) {
+      return fail(
+        "Esta ideia já virou tarefa. Abra a tarefa pelo card da ideia.",
+      );
+    }
 
     await ensureBoard(userId);
     const coluna = await prisma.column.findFirst({
@@ -188,6 +208,150 @@ async function marcarIdeia(
     return ok();
   } catch (error) {
     console.error("[ideas] flag falhou:", error);
+    return fail(GENERIC_ERROR);
+  }
+}
+
+type ImagemValidada = {
+  mimeType: ImageMimeType;
+  data: Uint8Array<ArrayBuffer>;
+  size: number;
+  width: number;
+  height: number;
+};
+
+/** Lê e confere cada arquivo pelos bytes; para no primeiro inválido. */
+async function lerImagens(
+  arquivos: File[],
+): Promise<
+  { ok: true; imagens: ImagemValidada[] } | { ok: false; error: string }
+> {
+  const imagens: ImagemValidada[] = [];
+  for (const arquivo of arquivos) {
+    const data = new Uint8Array(await arquivo.arrayBuffer());
+    const r = validateImage(data);
+    if (!r.ok) return r;
+    imagens.push({ data, size: data.length, ...r.info });
+  }
+  return { ok: true, imagens };
+}
+
+const arquivosDo = (formData: FormData) =>
+  formData.getAll("images").filter((v): v is File => v instanceof File);
+
+/**
+ * Captura com imagens (print colado, arrastado ou escolhido). O texto pode
+ * ficar vazio quando há imagem.
+ */
+export async function captureIdeaWithImages(
+  formData: FormData,
+): Promise<ActionResult<{ id: string }>> {
+  const userId = await getUserIdOrThrow();
+  const parsed = captureIdeaWithImagesSchema.safeParse({
+    text: String(formData.get("text") ?? ""),
+    images: arquivosDo(formData),
+  });
+  if (!parsed.success) return fail(firstIssue(parsed.error));
+  const { text, images } = parsed.data;
+
+  try {
+    const lidas = await lerImagens(images);
+    if (!lidas.ok) return fail(lidas.error);
+
+    await ensureUser(userId);
+    const dados = text
+      ? parseIdeaInput(text)
+      : { title: "Imagem sem descrição", summary: null, tags: [] };
+    const ideia = await getPrisma().idea.create({
+      data: {
+        userId,
+        ...dados,
+        images: {
+          create: lidas.imagens.map((img, position) => ({
+            ...img,
+            userId,
+            position,
+          })),
+        },
+      },
+      select: { id: true },
+    });
+
+    revalidatePath(ROUTES.ideas);
+    return ok(ideia);
+  } catch (error) {
+    console.error("[ideas] capture com imagens falhou:", error);
+    return fail(GENERIC_ERROR);
+  }
+}
+
+/** Anexa imagens a uma ideia existente (respeitando o máximo por ideia). */
+export async function addIdeaImages(
+  formData: FormData,
+): Promise<ActionResult<{ ids: string[] }>> {
+  const userId = await getUserIdOrThrow();
+  const parsed = addIdeaImagesSchema.safeParse({
+    ideaId: String(formData.get("ideaId") ?? ""),
+    images: arquivosDo(formData),
+  });
+  if (!parsed.success) return fail(firstIssue(parsed.error));
+  const { ideaId, images } = parsed.data;
+  const prisma = getPrisma();
+
+  try {
+    const ideia = await prisma.idea.findFirst({
+      where: { id: ideaId, userId },
+      select: { id: true, _count: { select: { images: true } } },
+    });
+    if (!ideia) return fail("Ideia não encontrada.");
+    if (ideia._count.images + images.length > MAX_IMAGES_PER_IDEA) {
+      return fail(
+        `Cada ideia pode ter no máximo ${MAX_IMAGES_PER_IDEA} imagens.`,
+      );
+    }
+
+    const lidas = await lerImagens(images);
+    if (!lidas.ok) return fail(lidas.error);
+
+    const ultima = await prisma.ideaImage.aggregate({
+      where: { ideaId, userId },
+      _max: { position: true },
+    });
+    const inicio = (ultima._max.position ?? -1) + 1;
+    const criadas = await prisma.$transaction(
+      lidas.imagens.map((img, i) =>
+        prisma.ideaImage.create({
+          data: { ...img, userId, ideaId, position: inicio + i },
+          select: { id: true },
+        }),
+      ),
+    );
+
+    revalidatePath(ROUTES.ideas);
+    return ok({ ids: criadas.map((c) => c.id) });
+  } catch (error) {
+    console.error("[ideas] add images falhou:", error);
+    return fail(GENERIC_ERROR);
+  }
+}
+
+export async function deleteIdeaImage(input: {
+  id: string;
+}): Promise<ActionResult> {
+  const userId = await getUserIdOrThrow();
+  const parsed = idSchema.safeParse(input);
+  if (!parsed.success) return fail(firstIssue(parsed.error));
+
+  try {
+    const { count } = await getPrisma().ideaImage.deleteMany({
+      where: { id: parsed.data.id, userId },
+    });
+    if (count === 0) return fail("Imagem não encontrada.");
+
+    revalidatePath(ROUTES.ideas);
+    return ok();
+  } catch (error) {
+    console.error("[ideas] delete image falhou:", error);
     return fail(GENERIC_ERROR);
   }
 }

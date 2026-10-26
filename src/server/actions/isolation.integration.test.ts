@@ -26,6 +26,8 @@ const como = (userId: string) => {
   mocks.userId = userId;
 };
 
+process.env.IMAGE_URL_SECRET ??= "segredo-de-teste";
+
 describe.skipIf(!URL_TESTE)("isolamento entre contas (Postgres real)", () => {
   let mod: {
     events: typeof import("./events");
@@ -317,5 +319,46 @@ describe.skipIf(!URL_TESTE)("isolamento entre contas (Postgres real)", () => {
       (await mod.work.getBoard()).flatMap((c) => c.tasks).map((t) => t.id),
     ).not.toContain(id);
     expect((await mod.work.getArchivedTasks()).map((t) => t.id)).toContain(id);
+  });
+  it("imagem de ideia: grava os bytes e só o dono consegue ler", async () => {
+    const { GET } = await import("@/app/api/ideas/images/[id]/route");
+    const webp = Buffer.from(
+      "UklGRkYAAABXRUJQVlA4IDoAAAAwAwCdASolABUAPm02l0ikIyIhJWgAgA2JZwB2AABX74bgAP7guX//sWctgXj//+Zo+832W9DgAAAA",
+      "base64",
+    );
+    const fd = new FormData();
+    fd.append("text", "Print do layout");
+    fd.append("images", new File([webp], "print.webp", { type: "image/webp" }));
+
+    como(A);
+    const criada = await mod.ideas.captureIdeaWithImages(fd);
+    expect(criada.ok).toBe(true);
+    const ideia = (await mod.ideasData.getIdeas()).find(
+      (i) => i.title === "Print do layout",
+    );
+    expect(ideia?.images).toHaveLength(1);
+    const imagemId = ideia?.images[0].id ?? "";
+    expect(ideia?.images[0]).toMatchObject({ width: 37, height: 21 });
+
+    // A listagem do dono traz a URL assinada; é ela que o <img> usa.
+    const src = ideia?.images[0].src ?? "";
+    const pedir = (caminho: string) =>
+      GET(new Request(`http://x${caminho}`), {
+        params: Promise.resolve({ id: imagemId }),
+      });
+    const doDono = await pedir(src);
+    expect(doDono.status).toBe(200);
+    expect(Buffer.from(await doDono.arrayBuffer()).equals(webp)).toBe(true);
+
+    como(B);
+    // B não lista a imagem de A e não consegue montar uma URL válida para ela.
+    expect((await mod.ideasData.getIdeas()).flatMap((i) => i.images)).toEqual(
+      [],
+    );
+    expect((await pedir(`/api/ideas/images/${imagemId}`)).status).toBe(403);
+    expect(await mod.ideas.deleteIdeaImage({ id: imagemId })).toEqual({
+      ok: false,
+      error: "Imagem não encontrada.",
+    });
   });
 });

@@ -3,6 +3,7 @@ import { CALENDAR_VIEWS } from "./calendar-views";
 import { isValidISODate, MINUTES_PER_DAY } from "./dates";
 import { EVENT_COLORS } from "./event-colors";
 import { MAX_TAGS } from "./ideas";
+import { MAX_IMAGES_PER_IDEA } from "./image-file";
 import { MAX_LABELS } from "./labels";
 import { RECURRENCES } from "./recurrence";
 
@@ -211,6 +212,33 @@ export const captureIdeaSchema = z.object({
     .trim()
     .min(1, "Escreva ou dite a ideia.")
     .max(5000, "A ideia pode ter no máximo 5000 caracteres."),
+});
+
+/** Imagens enviadas por FormData (o conteúdo é conferido pelos bytes depois). */
+const imageFiles = z
+  .array(z.instanceof(File, { error: "Arquivo de imagem inválido." }))
+  .max(
+    MAX_IMAGES_PER_IDEA,
+    `Anexe no máximo ${MAX_IMAGES_PER_IDEA} imagens por ideia.`,
+  );
+
+/** Captura com imagens: o texto pode ficar vazio se houver imagem. */
+export const captureIdeaWithImagesSchema = z
+  .object({
+    text: z
+      .string()
+      .trim()
+      .max(5000, "A ideia pode ter no máximo 5000 caracteres."),
+    images: imageFiles,
+  })
+  .refine((v) => v.text.length > 0 || v.images.length > 0, {
+    message: "Escreva, dite ou cole uma imagem.",
+    path: ["text"],
+  });
+
+export const addIdeaImagesSchema = z.object({
+  ideaId: id,
+  images: imageFiles.min(1, "Escolha uma imagem."),
 });
 
 export const updateIdeaSchema = z.object({

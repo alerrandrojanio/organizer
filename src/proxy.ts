@@ -8,9 +8,17 @@ import { ROUTES } from "@/lib/routes";
  * A autorização de verdade continua em cada consulta e server action
  * (getUserIdOrRedirect / getUserIdOrThrow + filtro por userId).
  */
+// Rotas que se protegem sozinhas, sem depender da sessão do Clerk.
+const SEM_SESSAO = [
+  ROUTES.signIn,
+  // Imagens das ideias: protegidas por URL assinada (ver server/image-urls.ts).
+  "/api/ideas/images/",
+];
+
 export default clerkMiddleware(
   async (auth, request) => {
-    if (!request.nextUrl.pathname.startsWith(ROUTES.signIn)) {
+    const caminho = request.nextUrl.pathname;
+    if (!SEM_SESSAO.some((prefixo) => caminho.startsWith(prefixo))) {
       await auth.protect();
     }
   },

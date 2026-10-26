@@ -3,6 +3,7 @@
 import {
   Archive,
   CloudOff,
+  ImagePlus,
   LayoutGrid,
   List,
   Mic,
@@ -19,6 +20,7 @@ import {
 } from "@/components/calendar/event-dialog";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { inputClasses } from "@/components/ui/field";
+import { useImageAttachments } from "@/hooks/use-image-attachments";
 import { useServerState } from "@/hooks/use-server-state";
 import {
   SPEECH_UNSUPPORTED_MESSAGE,
@@ -33,12 +35,15 @@ import {
   MINUTES_PER_DAY,
 } from "@/lib/dates";
 import { filterIdeas, normalizeTag, parseIdeaInput } from "@/lib/ideas";
+import { imageFilesFrom } from "@/lib/image-compress";
+import { MAX_IMAGES_PER_IDEA } from "@/lib/image-file";
 import { enqueue, readQueue, removeFromQueue } from "@/lib/offline-queue";
 import { ROUTES } from "@/lib/routes";
 import type { CalendarEvent, IdeaItem } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import {
   captureIdea,
+  captureIdeaWithImages,
   convertIdeaToTask,
   deleteIdea,
   setIdeaArchived,
@@ -46,6 +51,7 @@ import {
 } from "@/server/actions/ideas";
 import { IdeaCard } from "./idea-card";
 import { IdeaDialog } from "./idea-dialog";
+import { PendingImages } from "./idea-images";
 
 type Layout = "grid" | "list";
 const LAYOUT_KEY = "ideas-layout";
@@ -73,6 +79,9 @@ export function IdeasView({ ideas: doServidor }: { ideas: IdeaItem[] }) {
   const capturaRef = useRef<HTMLTextAreaElement>(null);
   const buscaRef = useRef<HTMLInputElement>(null);
   const pausaTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const anexos = useImageAttachments();
+  const arquivoRef = useRef<HTMLInputElement>(null);
+  const [arrastandoArquivo, setArrastandoArquivo] = useState(false);
 
   const mudarTexto = (valor: string) => {
     textoRef.current = valor;
@@ -176,8 +185,15 @@ export function IdeasView({ ideas: doServidor }: { ideas: IdeaItem[] }) {
   function salvar() {
     if (pausaTimer.current) clearTimeout(pausaTimer.current);
     const conteudo = textoRef.current.trim();
-    if (!conteudo) return;
-    const previa = parseIdeaInput(conteudo);
+    const imagens = anexos.imagens;
+    if (!conteudo && imagens.length === 0) return;
+    if (anexos.preparando) {
+      toast.info("Espere a imagem terminar de carregar.");
+      return;
+    }
+    const previa = conteudo
+      ? parseIdeaInput(conteudo)
+      : { title: "Imagem sem descrição", summary: null, tags: [] };
     const provisoria = `tmp-${crypto.randomUUID()}`;
     // Otimista: a ideia aparece na hora; o banco confirma em seguida.
     setIdeias((atual) => [
@@ -188,12 +204,45 @@ export function IdeasView({ ideas: doServidor }: { ideas: IdeaItem[] }) {
         pinned: false,
         archived: false,
         taskCount: 0,
+        taskId: null,
         nextEventDate: null,
+        images: imagens.map((i) => ({
+          id: i.key,
+          width: i.width,
+          height: i.height,
+          src: i.url,
+        })),
       },
       ...atual,
     ]);
     mudarTexto("");
     capturaRef.current?.focus();
+
+    if (imagens.length > 0) {
+      const formData = new FormData();
+      formData.append("text", conteudo);
+      anexos.anexarEm(formData);
+      anexos.limpar();
+      // Com imagem não há fila offline: os arquivos não cabem no navegador.
+      const devolver = (mensagem: string) => {
+        toast.error(mensagem);
+        setIdeias(doServidor);
+        mudarTexto(conteudo);
+        anexos.setImagens(imagens);
+      };
+      startTransition(async () => {
+        try {
+          const r = await captureIdeaWithImages(formData);
+          if (!r.ok) devolver(r.error);
+        } catch {
+          devolver(
+            "Sem conexão: ideias com imagem não ficam guardadas offline. Tente de novo quando a internet voltar.",
+          );
+        }
+      });
+      return;
+    }
+
     startTransition(async () => {
       try {
         const r = await captureIdea({ text: conteudo });
@@ -361,7 +410,24 @@ export function IdeasView({ ideas: doServidor }: { ideas: IdeaItem[] }) {
           e.preventDefault();
           salvar();
         }}
-        className="rounded-3xl border border-border bg-surface p-3 shadow-sm focus-within:border-accent/60"
+        onDragOver={(e) => {
+          if (Array.from(e.dataTransfer.types).includes("Files")) {
+            e.preventDefault();
+            setArrastandoArquivo(true);
+          }
+        }}
+        onDragLeave={() => setArrastandoArquivo(false)}
+        onDrop={(e) => {
+          const arquivos = imageFilesFrom(e.dataTransfer);
+          setArrastandoArquivo(false);
+          if (arquivos.length === 0) return;
+          e.preventDefault();
+          void anexos.adicionar(arquivos);
+        }}
+        className={cn(
+          "rounded-3xl border border-border bg-surface p-3 shadow-sm focus-within:border-accent/60",
+          arrastandoArquivo && "border-accent border-dashed bg-accent-soft/40",
+        )}
       >
         <label htmlFor="idea-capture" className="sr-only">
           Nova ideia
@@ -375,15 +441,32 @@ export function IdeasView({ ideas: doServidor }: { ideas: IdeaItem[] }) {
           value={texto}
           maxLength={5000}
           onChange={(e) => mudarTexto(e.target.value)}
+          onPaste={(e) => {
+            // Print colado (Ctrl+V): vira anexo. Se também veio texto, ele cola normal.
+            const arquivos = imageFilesFrom(e.clipboardData);
+            if (arquivos.length === 0) return;
+            if (!e.clipboardData.getData("text/plain")) e.preventDefault();
+            void anexos.adicionar(arquivos);
+          }}
           onKeyDown={(e) => {
             if (e.key === "Enter" && !e.shiftKey) {
               e.preventDefault();
               salvar();
             }
           }}
-          placeholder="Despeje a ideia aqui… Enter salva, Shift+Enter quebra linha, #tags viram palavras-chave."
+          placeholder="Despeje a ideia aqui… Enter salva, Shift+Enter quebra linha, #tags viram palavras-chave. Cole um print com Ctrl+V."
           className="w-full resize-none bg-transparent px-2 py-1.5 text-base outline-none placeholder:text-muted-foreground"
         />
+        <PendingImages
+          images={anexos.imagens}
+          onRemove={anexos.remover}
+          className="px-2 pb-2"
+        />
+        {anexos.preparando ? (
+          <p className="px-2 pb-2 text-xs text-muted-foreground">
+            Preparando a imagem…
+          </p>
+        ) : null}
         {voz.listening && voz.interim ? (
           <p className="px-2 pb-1 text-sm text-muted-foreground italic">
             {voz.interim}…
@@ -410,9 +493,30 @@ export function IdeasView({ ideas: doServidor }: { ideas: IdeaItem[] }) {
             {voz.listening ? (
               <Square className="size-3.5" fill="currentColor" />
             ) : (
-              <Mic className="size-[18px]" />
+              <Mic className="size-4.5" />
             )}
           </button>
+          <button
+            type="button"
+            onClick={() => arquivoRef.current?.click()}
+            disabled={anexos.imagens.length >= MAX_IMAGES_PER_IDEA}
+            aria-label="Anexar imagem"
+            title={`Anexar imagem (ou cole um print com Ctrl+V). Até ${MAX_IMAGES_PER_IDEA} por ideia.`}
+            className="grid size-9 shrink-0 place-items-center rounded-full text-muted-foreground transition hover:bg-surface-muted hover:text-foreground disabled:opacity-40"
+          >
+            <ImagePlus className="size-4.5" />
+          </button>
+          <input
+            ref={arquivoRef}
+            type="file"
+            accept="image/png,image/jpeg,image/webp,image/gif"
+            multiple
+            hidden
+            onChange={(e) => {
+              void anexos.adicionar(Array.from(e.target.files ?? []));
+              e.target.value = "";
+            }}
+          />
           <label className="flex shrink-0 cursor-pointer items-center gap-1.5 text-xs text-muted-foreground">
             <input
               type="checkbox"
@@ -449,7 +553,10 @@ export function IdeasView({ ideas: doServidor }: { ideas: IdeaItem[] }) {
           </p>
           <button
             type="submit"
-            disabled={!texto.trim()}
+            disabled={
+              (!texto.trim() && anexos.imagens.length === 0) ||
+              anexos.preparando
+            }
             className="inline-flex h-9 shrink-0 items-center gap-2 rounded-xl bg-accent px-4 text-sm font-medium text-accent-foreground transition hover:opacity-90 disabled:opacity-40"
           >
             <SendHorizontal className="size-4" />
@@ -575,7 +682,7 @@ export function IdeasView({ ideas: doServidor }: { ideas: IdeaItem[] }) {
           Nenhuma ideia com “{busca.trim()}” no título ou nas palavras-chave.
         </p>
       ) : layout === "grid" ? (
-        <div className="columns-1 gap-4 sm:columns-2 xl:columns-3">
+        <div className="grid auto-rows-fr gap-4 sm:grid-cols-2 xl:grid-cols-3">
           {visiveis.map((ideia) => (
             <IdeaCard
               key={ideia.id}

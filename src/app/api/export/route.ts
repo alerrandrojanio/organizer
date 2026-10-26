@@ -3,7 +3,7 @@ import { getPrisma } from "@/lib/prisma";
 
 /**
  * Backup: baixa todos os dados da conta logada em JSON (eventos, quadro com
- * tarefas e checklists, ideias). Só lê; nada sai da conta de outro usuário.
+ * tarefas e checklists, ideias com as imagens em base64). Só lê; nada sai da conta de outro usuário.
  */
 export async function GET() {
   const { userId } = await auth();
@@ -31,7 +31,13 @@ export async function GET() {
         },
       },
     }),
-    prisma.idea.findMany({ where: { userId }, orderBy: { createdAt: "asc" } }),
+    prisma.idea.findMany({
+      where: { userId },
+      orderBy: { createdAt: "asc" },
+      include: {
+        images: { where: { userId }, orderBy: { position: "asc" } },
+      },
+    }),
   ]);
 
   const exportadoEm = new Date();
@@ -42,7 +48,14 @@ export async function GET() {
     account: usuario,
     events: eventos,
     board: colunas,
-    ideas: ideias,
+    // Imagens em base64 para o backup ficar completo num arquivo só.
+    ideas: ideias.map(({ images, ...ideia }) => ({
+      ...ideia,
+      images: images.map(({ data, ...img }) => ({
+        ...img,
+        base64: Buffer.from(data).toString("base64"),
+      })),
+    })),
   };
   const dia = exportadoEm.toISOString().slice(0, 10);
 

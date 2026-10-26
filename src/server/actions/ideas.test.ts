@@ -73,6 +73,7 @@ describe("convertIdeaToTask", () => {
       id: "i1",
       title: "App de receitas",
       summary: "Com IA",
+      tasks: [],
     });
     mocks.prisma.column.findFirst.mockResolvedValue({
       id: "todo",
@@ -101,6 +102,21 @@ describe("convertIdeaToTask", () => {
       },
       select: { id: true },
     });
+  });
+
+  it("ideia que já virou tarefa não é convertida de novo", async () => {
+    mocks.prisma.idea.findFirst.mockResolvedValue({
+      id: "i1",
+      title: "App de receitas",
+      summary: null,
+      tasks: [{ id: "t1" }],
+    });
+    const r = await convertIdeaToTask({ ideaId: "i1" });
+    expect(r).toEqual({
+      ok: false,
+      error: "Esta ideia já virou tarefa. Abra a tarefa pelo card da ideia.",
+    });
+    expect(mocks.prisma.task.create).not.toHaveBeenCalled();
   });
 
   it("ideia de outra conta não é convertida", async () => {
