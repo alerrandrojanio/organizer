@@ -39,13 +39,13 @@ const EVENTOS = [
     dia: 1,
     inicio: 2.5,
     duracao: 1,
-    titulo: "Revisão de design",
+    titulo: "Revisão design",
     horario: "10:30 – 11:30",
     cor: "bg-ev-purple text-ev-purple-fg border-ev-purple-border",
   },
 ];
 
-const HORA_PX = 44;
+const HORA_PX = 48;
 const HORAS = Array.from(
   { length: 8 },
   (_, h) => `${String(8 + h).padStart(2, "0")}:00`,
@@ -59,7 +59,7 @@ export function AppPreview() {
   return (
     <div aria-hidden className="absolute inset-0 select-none">
       {/* Agenda */}
-      <div className="absolute top-[10%] left-[8%] w-[34rem] -rotate-3 rounded-3xl border border-border bg-surface p-5 text-foreground shadow-2xl">
+      <div className="absolute top-[10%] left-[8%] w-[37rem] -rotate-3 rounded-3xl border border-border bg-surface p-5 text-foreground shadow-2xl">
         <p className="text-[10px] font-medium tracking-[0.12em] text-accent-text">
           AGENDA
         </p>
@@ -96,7 +96,7 @@ export function AppPreview() {
                 <div
                   key={e.titulo}
                   className={cn(
-                    "absolute inset-x-1 rounded-lg border px-2 py-1.5 shadow-sm",
+                    "absolute inset-x-1 overflow-hidden rounded-lg border px-2 py-1 shadow-sm",
                     e.cor,
                   )}
                   style={{
@@ -105,12 +105,17 @@ export function AppPreview() {
                   }}
                 >
                   <span className="flex items-start gap-1">
-                    <span className="line-clamp-2 flex-1 text-[11px] leading-tight font-semibold">
+                    <span
+                      className={cn(
+                        "flex-1 text-[11px] leading-tight font-semibold",
+                        e.duracao > 1 ? "line-clamp-2" : "line-clamp-1",
+                      )}
+                    >
                       {e.titulo}
                     </span>
                     <GripVertical className="size-3 shrink-0 opacity-50" />
                   </span>
-                  <span className="mt-0.5 block text-[10px] opacity-80">
+                  <span className="mt-0.5 block text-[10px] whitespace-nowrap opacity-80">
                     {e.horario}
                   </span>
                 </div>

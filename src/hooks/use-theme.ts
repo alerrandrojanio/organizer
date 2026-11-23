@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useSyncExternalStore } from "react";
 import {
+  isTheme,
   type ResolvedTheme,
   resolveTheme,
   THEME_STORAGE_KEY,
@@ -14,7 +15,7 @@ const MEDIA = "(prefers-color-scheme: dark)";
 function lerPreferencia(): ThemePreference {
   try {
     const p = localStorage.getItem(THEME_STORAGE_KEY);
-    return p === "light" || p === "dark" ? p : "system";
+    return isTheme(p) ? p : "system";
   } catch {
     return "system";
   }
@@ -50,10 +51,10 @@ export function useTheme() {
   );
   const resolved = useSyncExternalStore<ResolvedTheme>(
     assinar,
-    () =>
-      document.documentElement.getAttribute("data-theme") === "light"
-        ? "light"
-        : "dark",
+    () => {
+      const atual = document.documentElement.getAttribute("data-theme");
+      return isTheme(atual) ? atual : "dark";
+    },
     () => "dark",
   );
 

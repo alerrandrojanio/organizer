@@ -5,7 +5,14 @@
 @import "tailwindcss";
 
 /* Tema escolhido pelo usuário em <html data-theme="light|dark">. */
-@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+@custom-variant dark (
+  &:where(
+    [data-theme="dark"],
+    [data-theme="dark"] *,
+    [data-theme="black"],
+    [data-theme="black"] *
+  )
+);
 
 /* Paleta do design em anexo: creme, areia e terracota (claro). O escuro usa
    a mesma família em versão carvão quente. */
@@ -48,6 +55,14 @@
   --ev-blue: #dbe5ea;
   --ev-blue-fg: #3a2e26;
   --ev-blue-border: #c3d3dc;
+  --syn-keyword: #a626a4;
+  --syn-string: #3f7d2a;
+  --syn-number: #b45a12;
+  --syn-comment: #8a7d6e;
+  --syn-title: #2b62b8;
+  --syn-type: #a8741a;
+  --syn-attr: #0e7a8a;
+  --syn-deleted: #b83a2b;
 }
 
 [data-theme="dark"] {
@@ -88,6 +103,64 @@
   --ev-blue: #2b363d;
   --ev-blue-fg: #dfe9ee;
   --ev-blue-border: #39474f;
+  --syn-keyword: #d68fe0;
+  --syn-string: #a5c97b;
+  --syn-number: #e8a56a;
+  --syn-comment: #8a7d6e;
+  --syn-title: #7fb2ef;
+  --syn-type: #e6c07b;
+  --syn-attr: #6fcad8;
+  --syn-deleted: #e57a66;
+}
+
+/* Preto: fundo quase puro e superfícies em cinza muito escuro, com destaque
+   em roxo (contraste alto, ótimo em tela OLED). */
+[data-theme="black"] {
+  color-scheme: dark;
+  --background: #0a0a0a;
+  --dot: #151515;
+  --foreground: #f2f2f2;
+  --muted-foreground: #8c8c8c;
+  --sidebar: #0d0d0d;
+  --surface: #111111;
+  --surface-muted: #1a1a1a;
+  --weekend: #0e0e0e;
+  --border: #242424;
+  --border-strong: #303030;
+  --grid: #1c1c1c;
+  --accent: #a78bfa;
+  --accent-foreground: #12082b;
+  --accent-text: #b9a2fb;
+  --accent-soft: #271a4a;
+  --mic: #a78bfa;
+  --mic-foreground: #12082b;
+  --danger: #f0786b;
+  --danger-soft: #2b1512;
+  --success: #5fd08a;
+
+  --ev-neutral: #202020;
+  --ev-neutral-fg: #ededed;
+  --ev-neutral-border: #313131;
+  --ev-purple: #261f33;
+  --ev-purple-fg: #e9e1f5;
+  --ev-purple-border: #362c47;
+  --ev-orange: #33201a;
+  --ev-orange-fg: #f6ddd0;
+  --ev-orange-border: #482b21;
+  --ev-green: #15291d;
+  --ev-green-fg: #d9f0e0;
+  --ev-green-border: #223e2b;
+  --ev-blue: #12272e;
+  --ev-blue-fg: #d6eef4;
+  --ev-blue-border: #1d3b45;
+  --syn-keyword: #c792ea;
+  --syn-string: #9fd88a;
+  --syn-number: #f2a672;
+  --syn-comment: #6b6b6b;
+  --syn-title: #82b1ff;
+  --syn-type: #ffcb6b;
+  --syn-attr: #8bd5ca;
+  --syn-deleted: #f0786b;
 }
 
 @theme inline {
@@ -156,4 +229,64 @@ dialog::backdrop {
     opacity: 0;
     transform: translateY(6px) scale(0.98);
   }
+}
+
+/* Realce de sintaxe dos snippets (highlight.js), com as cores de cada tema. */
+.hljs-keyword,
+.hljs-selector-tag,
+.hljs-literal,
+.hljs-doctag,
+.hljs-meta .hljs-keyword {
+  color: var(--syn-keyword);
+}
+.hljs-string,
+.hljs-regexp,
+.hljs-addition,
+.hljs-meta .hljs-string {
+  color: var(--syn-string);
+}
+.hljs-number,
+.hljs-symbol,
+.hljs-bullet,
+.hljs-variable.constant_ {
+  color: var(--syn-number);
+}
+.hljs-comment,
+.hljs-quote {
+  color: var(--syn-comment);
+  font-style: italic;
+}
+.hljs-title,
+.hljs-title.function_,
+.hljs-section,
+.hljs-selector-id,
+.hljs-selector-class {
+  color: var(--syn-title);
+}
+.hljs-type,
+.hljs-built_in,
+.hljs-title.class_,
+.hljs-template-variable,
+.hljs-variable {
+  color: var(--syn-type);
+}
+.hljs-attr,
+.hljs-attribute,
+.hljs-name,
+.hljs-tag,
+.hljs-property,
+.hljs-params {
+  color: var(--syn-attr);
+}
+.hljs-tag .hljs-name {
+  color: var(--syn-keyword);
+}
+.hljs-deletion {
+  color: var(--syn-deleted);
+}
+.hljs-emphasis {
+  font-style: italic;
+}
+.hljs-strong {
+  font-weight: 600;
 }

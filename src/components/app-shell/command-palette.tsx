@@ -5,6 +5,7 @@ import {
   CalendarPlus,
   ClipboardCheck,
   Download,
+  FileCode2,
   Kanban,
   Lightbulb,
   ListPlus,
@@ -237,6 +238,13 @@ export function CommandPalette() {
         rotulo: "Ideias",
         icone: Lightbulb,
         executar: () => ir(ROUTES.ideas),
+      },
+      {
+        id: "ir-snippets",
+        grupo: "Ir para",
+        rotulo: "Snippets",
+        icone: FileCode2,
+        executar: () => ir(ROUTES.snippets),
       },
       {
         id: "ir-revisao",

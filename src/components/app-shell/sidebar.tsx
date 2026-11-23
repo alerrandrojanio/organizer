@@ -4,6 +4,7 @@ import {
   CalendarDays,
   Check,
   ClipboardCheck,
+  FileCode2,
   Kanban,
   Lightbulb,
   Search,
@@ -21,6 +22,7 @@ const NAV = [
   { href: ROUTES.calendar, label: "Agenda", icon: CalendarDays },
   { href: ROUTES.work, label: "Trabalho", icon: Kanban },
   { href: ROUTES.ideas, label: "Ideias", icon: Lightbulb },
+  { href: ROUTES.snippets, label: "Snippets", icon: FileCode2 },
   { href: ROUTES.review, label: "Revisão", icon: ClipboardCheck },
 ] as const;
 

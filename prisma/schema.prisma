@@ -24,12 +24,15 @@ model User {
   /// Define o que é "hoje" para esta conta.
   timeZone      String    @default("America/Sao_Paulo")
 
-  events     Event[]
-  columns    Column[]
-  tasks      Task[]
-  subtasks   Subtask[]
-  ideas      Idea[]
-  ideaImages IdeaImage[]
+  events        Event[]
+  columns       Column[]
+  tasks         Task[]
+  subtasks      Subtask[]
+  ideas         Idea[]
+  ideaImages    IdeaImage[]
+  snippets      Snippet[]
+  snippetFiles  SnippetFile[]
+  snippetShares SnippetShare[]
 }
 
 /// Cor do evento na agenda (os tons vêm dos tokens do tema).
@@ -205,4 +208,73 @@ model IdeaImage {
 
   @@index([userId])
   @@index([ideaId, position])
+}
+
+/// Snippet no estilo "gist": um ou mais arquivos de texto. Descrição, nomes e
+/// conteúdo ficam criptografados (AES-256-GCM, veja src/server/snippet-crypto.ts):
+/// o banco só guarda bytes ilegíveis. Só `expiresAt` fica em claro, porque o
+/// banco precisa dele para apagar o que venceu.
+model Snippet {
+  id          String    @id @default(cuid())
+  userId      String
+  /// Descrição criptografada (null = sem descrição).
+  description Bytes?
+  /// Quando o snippet some sozinho; null = indeterminado.
+  expiresAt   DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  user   User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  files  SnippetFile[]
+  shares SnippetShare[]
+
+  @@index([userId, createdAt])
+  @@index([expiresAt])
+}
+
+/// Arquivo de um snippet. Também guarda o userId (isolamento sem join).
+model SnippetFile {
+  id        String   @id @default(cuid())
+  userId    String
+  snippetId String
+  /// Nome do arquivo, criptografado.
+  filename  Bytes
+  /// Texto do arquivo, criptografado.
+  content   Bytes
+  /// Ordem dentro do snippet.
+  position  Int
+  createdAt DateTime @default(now())
+
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  snippet Snippet @relation(fields: [snippetId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([snippetId, position])
+}
+
+/// Link secreto de um snippet, aberto sem login em /s/<token>#k=<chave>.
+/// `blob` é uma cópia do snippet cifrada com uma chave aleatória que só vai
+/// no fragmento (#) da URL, que o navegador nunca envia ao servidor: quem vê
+/// só o banco, ou só a URL sem o fragmento, não lê nada. `keyEnc` guarda essa
+/// chave cifrada com a chave do app, só para o dono copiar o link de novo.
+/// Apagar o snippet apaga os links (cascata).
+model SnippetShare {
+  id        String    @id @default(cuid())
+  userId    String
+  snippetId String
+  /// Parte pública da URL (22 caracteres aleatórios, base64url).
+  token     String    @unique
+  /// [iv 12][texto cifrado + tag], AES-256-GCM.
+  blob      Bytes
+  keyEnc    Bytes
+  /// Quando o link para de funcionar; null = indeterminado.
+  expiresAt DateTime?
+  createdAt DateTime  @default(now())
+
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  snippet Snippet @relation(fields: [snippetId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([snippetId])
+  @@index([expiresAt])
 }

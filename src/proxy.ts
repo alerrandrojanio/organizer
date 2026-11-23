@@ -13,6 +13,8 @@ const SEM_SESSAO = [
   ROUTES.signIn,
   // Imagens das ideias: protegidas por URL assinada (ver server/image-urls.ts).
   "/api/ideas/images/",
+  // Link público de snippet: o conteúdo só abre com a chave do fragmento (#).
+  `${ROUTES.share}/`,
 ];
 
 export default clerkMiddleware(

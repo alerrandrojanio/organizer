@@ -84,3 +84,39 @@ export type SearchResults = {
   tasks: { id: string; title: string; columnTitle: string }[];
   ideas: { id: string; title: string; tags: string[] }[];
 };
+
+/** Linha da lista de snippets (nomes e descrição já decifrados). */
+export type SnippetSummary = {
+  id: string;
+  description: string | null;
+  createdAt: string;
+  /** Dia da criação no fuso da conta, yyyy-MM-dd. */
+  createdDay: string;
+  /** ISO; null = indeterminado. */
+  expiresAt: string | null;
+  files: { filename: string }[];
+};
+
+export type SnippetFileData = { id: string; filename: string; content: string };
+
+/** Snippet completo, com o texto já decifrado. */
+export type SnippetDetail = {
+  id: string;
+  description: string | null;
+  createdAt: string;
+  /** Dia da criação no fuso da conta, yyyy-MM-dd. */
+  createdDay: string;
+  expiresAt: string | null;
+  files: SnippetFileData[];
+};
+
+/** Link compartilhado de um snippet, como o dono o vê (com a chave para remontar a URL). */
+export type SnippetShareItem = {
+  id: string;
+  token: string;
+  /** Chave do fragmento "#k=" (base64url). Só o dono recebe. */
+  key: string;
+  createdAt: string;
+  /** ISO; null = indeterminado. */
+  expiresAt: string | null;
+};

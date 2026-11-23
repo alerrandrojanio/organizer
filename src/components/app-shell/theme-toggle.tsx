@@ -1,26 +1,32 @@
 "use client";
 
-import { Monitor, Moon, Sun } from "lucide-react";
+import { Monitor, Moon, MoonStar, Sun } from "lucide-react";
 import { useTheme } from "@/hooks/use-theme";
 import type { ThemePreference } from "@/lib/theme";
 
 const PROXIMO: Record<ThemePreference, ThemePreference> = {
   system: "light",
   light: "dark",
-  dark: "system",
+  dark: "black",
+  black: "system",
 };
 
 const ROTULO: Record<ThemePreference, string> = {
   system: "Tema: automático (segue o sistema)",
   light: "Tema: claro",
   dark: "Tema: escuro",
+  black: "Tema: preto",
 };
 
-/** Alterna entre automático → claro → escuro. */
+/** Alterna entre automático → claro → escuro → preto. */
 export function ThemeToggle() {
   const { preference, setPreference } = useTheme();
-  const Icone =
-    preference === "light" ? Sun : preference === "dark" ? Moon : Monitor;
+  const Icone = {
+    light: Sun,
+    dark: Moon,
+    black: MoonStar,
+    system: Monitor,
+  }[preference];
 
   return (
     <button

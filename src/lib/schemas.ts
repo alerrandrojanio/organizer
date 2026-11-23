@@ -6,6 +6,15 @@ import { MAX_TAGS } from "./ideas";
 import { MAX_IMAGES_PER_IDEA } from "./image-file";
 import { MAX_LABELS } from "./labels";
 import { RECURRENCES } from "./recurrence";
+import {
+  MAX_DESCRIPTION_CHARS,
+  MAX_FILE_CHARS,
+  MAX_FILENAME_CHARS,
+  MAX_SNIPPET_CHARS,
+  MAX_SNIPPET_FILES,
+  SHARE_EXPIRIES,
+  SNIPPET_EXPIRIES,
+} from "./snippets";
 
 /**
  * Schemas centralizados: o servidor valida com `safeParse` e os formulários
@@ -295,3 +304,71 @@ export const idSchema = z.object({ id });
 
 export type EventInput = z.input<typeof eventSchema>;
 export type EventData = z.infer<typeof eventSchema>;
+
+// --- Snippets ---------------------------------------------------------------
+
+const snippetFileSchema = z.object({
+  /** Vazio vira "arquivo-N.txt" no servidor. */
+  filename: z
+    .string({ error: "Nome de arquivo inválido." })
+    .trim()
+    .max(
+      MAX_FILENAME_CHARS,
+      `O nome do arquivo pode ter no máximo ${MAX_FILENAME_CHARS} caracteres.`,
+    )
+    .refine(
+      (v) => !/[\\/]/.test(v),
+      "O nome do arquivo não pode ter barras (/ ou \\).",
+    ),
+  // Sem trim: o texto (e a indentação) é guardado exatamente como foi escrito.
+  content: z
+    .string({ error: "Escreva o conteúdo do arquivo." })
+    .refine((v) => v.trim().length > 0, "Escreva o conteúdo de cada arquivo.")
+    .refine(
+      (v) => v.length <= MAX_FILE_CHARS,
+      `Cada arquivo pode ter no máximo ${MAX_FILE_CHARS.toLocaleString("pt-BR")} caracteres.`,
+    ),
+});
+
+const snippetBase = z.object({
+  description: optionalText(
+    MAX_DESCRIPTION_CHARS,
+    `A descrição pode ter no máximo ${MAX_DESCRIPTION_CHARS} caracteres.`,
+  ),
+  files: z
+    .array(snippetFileSchema, { error: "Adicione ao menos um arquivo." })
+    .min(1, "Adicione ao menos um arquivo.")
+    .max(
+      MAX_SNIPPET_FILES,
+      `Um snippet pode ter no máximo ${MAX_SNIPPET_FILES} arquivos.`,
+    ),
+});
+
+const totalDeCaracteres = (files: { content: string }[]) =>
+  files.reduce((soma, f) => soma + f.content.length, 0) <= MAX_SNIPPET_CHARS;
+const MENSAGEM_TOTAL = `O snippet pode ter no máximo ${MAX_SNIPPET_CHARS.toLocaleString("pt-BR")} caracteres no total.`;
+
+export const createSnippetSchema = snippetBase
+  .extend({
+    expiry: z.enum(SNIPPET_EXPIRIES, { error: "Escolha quando apagar." }),
+  })
+  .refine((v) => totalDeCaracteres(v.files), MENSAGEM_TOTAL);
+
+export const updateSnippetSchema = snippetBase
+  .extend({
+    id,
+    /** "keep" mantém a validade que o snippet já tem. */
+    expiry: z.enum([...SNIPPET_EXPIRIES, "keep"], {
+      error: "Escolha quando apagar.",
+    }),
+  })
+  .refine((v) => totalDeCaracteres(v.files), MENSAGEM_TOTAL);
+
+export type SnippetFormInput = z.input<typeof createSnippetSchema>;
+
+export const createShareSchema = z.object({
+  snippetId: id,
+  expiry: z.enum(SHARE_EXPIRIES, { error: "Escolha até quando o link vale." }),
+});
+
+export const shareIdSchema = z.object({ id });

@@ -8,7 +8,7 @@ export function AppToaster() {
   const { resolved } = useTheme();
   return (
     <Toaster
-      theme={resolved}
+      theme={resolved === "light" ? "light" : "dark"}
       position="bottom-center"
       closeButton
       toastOptions={{

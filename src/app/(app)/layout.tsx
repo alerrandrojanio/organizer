@@ -4,6 +4,7 @@ import { EventReminders } from "@/components/app-shell/event-reminders";
 import { OverdueBadge } from "@/components/app-shell/overdue-badge";
 import { Sidebar } from "@/components/app-shell/sidebar";
 import { TimeZoneSync } from "@/components/app-shell/time-zone-sync";
+import { SnippetQueueSync } from "@/components/snippets/snippet-queue-sync";
 
 export default function AppLayout({ children }: { children: ReactNode }) {
   return (
@@ -22,6 +23,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
       <CommandPalette />
       <EventReminders />
       <TimeZoneSync />
+      <SnippetQueueSync />
     </div>
   );
 }

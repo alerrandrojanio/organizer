@@ -1,9 +1,10 @@
 import { auth } from "@clerk/nextjs/server";
 import { getPrisma } from "@/lib/prisma";
+import { decryptText } from "@/server/snippet-crypto";
 
 /**
  * Backup: baixa todos os dados da conta logada em JSON (eventos, quadro com
- * tarefas e checklists, ideias com as imagens em base64). Só lê; nada sai da conta de outro usuário.
+ * tarefas e checklists, ideias com as imagens em base64, snippets decifrados). Só lê; nada sai da conta de outro usuário.
  */
 export async function GET() {
   const { userId } = await auth();
@@ -12,7 +13,7 @@ export async function GET() {
   }
 
   const prisma = getPrisma();
-  const [usuario, eventos, colunas, ideias] = await Promise.all([
+  const [usuario, eventos, colunas, ideias, snippets] = await Promise.all([
     prisma.user.findUnique({
       where: { id: userId },
       select: { createdAt: true, timeZone: true },
@@ -38,6 +39,11 @@ export async function GET() {
         images: { where: { userId }, orderBy: { position: "asc" } },
       },
     }),
+    prisma.snippet.findMany({
+      where: { userId },
+      orderBy: { createdAt: "asc" },
+      include: { files: { where: { userId }, orderBy: { position: "asc" } } },
+    }),
   ]);
 
   const exportadoEm = new Date();
@@ -54,6 +60,17 @@ export async function GET() {
       images: images.map(({ data, ...img }) => ({
         ...img,
         base64: Buffer.from(data).toString("base64"),
+      })),
+    })),
+    // O backup é do próprio dono: os snippets saem decifrados (legíveis).
+    snippets: snippets.map((sn) => ({
+      id: sn.id,
+      description: sn.description ? decryptText(sn.description, userId) : null,
+      expiresAt: sn.expiresAt,
+      createdAt: sn.createdAt,
+      files: sn.files.map((f) => ({
+        filename: decryptText(f.filename, userId),
+        content: decryptText(f.content, userId),
       })),
     })),
   };
