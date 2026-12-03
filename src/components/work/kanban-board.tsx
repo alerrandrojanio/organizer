@@ -34,6 +34,7 @@ import {
   type BoardFilter,
   type BoardTask,
   moveTask as moverNoQuadro,
+  reorderSubtasks as reordenarChecklist,
   reorderColumns as reordenarNoQuadro,
 } from "@/lib/board";
 import type { ArchivedTask } from "@/lib/types";
@@ -46,6 +47,7 @@ import {
 import {
   createSubtask,
   deleteSubtask,
+  reorderSubtasks as reorderSubtasksNoServidor,
   toggleSubtask,
 } from "@/server/actions/subtasks";
 import {
@@ -440,6 +442,13 @@ export function KanbanBoard({
       const r = await createSubtask({ taskId, title });
       if (!r.ok) desfazer(r.error);
       return r.ok;
+    },
+
+    reorderSubtasks: (taskId, orderedIds) => {
+      setColunas((atual) => reordenarChecklist(atual, taskId, orderedIds));
+      void reorderSubtasksNoServidor({ taskId, orderedIds }).then((r) => {
+        if (!r.ok) desfazer(r.error);
+      });
     },
 
     removeSubtask: (taskId, subtaskId) => {

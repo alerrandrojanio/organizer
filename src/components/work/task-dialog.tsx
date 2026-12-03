@@ -1,5 +1,22 @@
 "use client";
 
+import {
+  closestCenter,
+  DndContext,
+  type DragEndEvent,
+  KeyboardSensor,
+  PointerSensor,
+  useSensor,
+  useSensors,
+} from "@dnd-kit/core";
+import {
+  arrayMove,
+  SortableContext,
+  sortableKeyboardCoordinates,
+  useSortable,
+  verticalListSortingStrategy,
+} from "@dnd-kit/sortable";
+import { CSS } from "@dnd-kit/utilities";
 import { zodResolver } from "@hookform/resolvers/zod";
 import {
   Archive,
@@ -7,12 +24,13 @@ import {
   CalendarPlus,
   Check,
   Flag,
+  GripVertical,
   Lightbulb,
   Plus,
   Trash2,
   X,
 } from "lucide-react";
-import { useState, useTransition } from "react";
+import { useId, useState, useTransition } from "react";
 import { useForm } from "react-hook-form";
 import { toast } from "sonner";
 import type { z } from "zod";
@@ -319,59 +337,7 @@ function TaskDetails({
         </p>
 
         {task.subtasks.length > 0 ? (
-          <ul className="flex flex-col gap-1">
-            {task.subtasks.map((s) => {
-              const provisoria = isTempId(s.id);
-              return (
-                <li
-                  key={s.id}
-                  className="group flex min-w-0 items-center gap-2 rounded-lg px-1 py-1 hover:bg-surface-muted"
-                >
-                  <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 text-sm">
-                    <input
-                      type="checkbox"
-                      checked={s.done}
-                      disabled={provisoria}
-                      onChange={(e) =>
-                        board.toggleSubtask(task.id, s.id, e.target.checked)
-                      }
-                      className="peer sr-only"
-                    />
-                    <span
-                      aria-hidden
-                      className={cn(
-                        "grid size-5 shrink-0 place-items-center rounded-md border border-border-strong peer-focus-visible:ring-2 peer-focus-visible:ring-accent",
-                        s.done && "border-success bg-success text-white",
-                      )}
-                    >
-                      {s.done ? (
-                        <Check className="size-3.5" strokeWidth={3} />
-                      ) : null}
-                    </span>
-                    <span
-                      className={cn(
-                        "min-w-0 truncate",
-                        s.done && "text-muted-foreground line-through",
-                        provisoria && "opacity-60",
-                      )}
-                      title={s.title}
-                    >
-                      {s.title}
-                    </span>
-                  </label>
-                  <button
-                    type="button"
-                    onClick={() => board.removeSubtask(task.id, s.id)}
-                    disabled={provisoria}
-                    aria-label={`Remover “${s.title}”`}
-                    className="grid size-7 shrink-0 place-items-center rounded-md text-muted-foreground opacity-0 group-hover:opacity-100 hover:text-danger focus-visible:opacity-100 max-md:opacity-100"
-                  >
-                    <X className="size-4" />
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
+          <SortableChecklist taskId={task.id} subtasks={task.subtasks} />
         ) : null}
 
         <form
@@ -464,6 +430,143 @@ function TaskDetails({
         }
       />
     </div>
+  );
+}
+
+/** Checklist com arrastar para reordenar (alça à esquerda, ou espaço + setas no teclado). */
+function SortableChecklist({
+  taskId,
+  subtasks,
+}: {
+  taskId: string;
+  subtasks: BoardTask["subtasks"];
+}) {
+  const board = useBoard();
+  // Id estável entre servidor e navegador (evita erro de hidratação do dnd-kit).
+  const dndId = useId();
+  const sensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
+    useSensor(KeyboardSensor, {
+      coordinateGetter: sortableKeyboardCoordinates,
+    }),
+  );
+  // Item ainda sendo criado não tem id de verdade: espera para poder reordenar.
+  const aguardando = subtasks.some((s) => isTempId(s.id));
+
+  const aoSoltar = ({ active, over }: DragEndEvent) => {
+    if (!over || active.id === over.id) return;
+    const ids = subtasks.map((s) => s.id);
+    const de = ids.indexOf(String(active.id));
+    const para = ids.indexOf(String(over.id));
+    if (de < 0 || para < 0) return;
+    board.reorderSubtasks(taskId, arrayMove(ids, de, para));
+  };
+
+  return (
+    <DndContext
+      id={dndId}
+      sensors={sensors}
+      collisionDetection={closestCenter}
+      onDragEnd={aoSoltar}
+    >
+      <SortableContext
+        items={subtasks.map((s) => s.id)}
+        strategy={verticalListSortingStrategy}
+      >
+        <ul className="flex flex-col gap-1">
+          {subtasks.map((s) => (
+            <ChecklistItem
+              key={s.id}
+              taskId={taskId}
+              subtask={s}
+              sortable={subtasks.length > 1 && !aguardando}
+            />
+          ))}
+        </ul>
+      </SortableContext>
+    </DndContext>
+  );
+}
+
+function ChecklistItem({
+  taskId,
+  subtask: s,
+  sortable,
+}: {
+  taskId: string;
+  subtask: BoardTask["subtasks"][number];
+  sortable: boolean;
+}) {
+  const board = useBoard();
+  const provisoria = isTempId(s.id);
+  const {
+    attributes,
+    listeners,
+    setNodeRef,
+    setActivatorNodeRef,
+    transform,
+    transition,
+    isDragging,
+  } = useSortable({ id: s.id, disabled: !sortable });
+
+  return (
+    <li
+      ref={setNodeRef}
+      style={{ transform: CSS.Translate.toString(transform), transition }}
+      className={cn(
+        "group flex min-w-0 items-start gap-1 rounded-lg px-1 py-1 hover:bg-surface-muted",
+        isDragging && "relative z-10 bg-surface-muted shadow-lg",
+      )}
+    >
+      <button
+        type="button"
+        ref={setActivatorNodeRef}
+        {...attributes}
+        {...listeners}
+        disabled={!sortable}
+        aria-label={`Arrastar “${s.title}” para reordenar`}
+        title="Arrastar para reordenar"
+        className="grid size-6 shrink-0 cursor-grab touch-none place-items-center rounded-md text-muted-foreground hover:text-foreground disabled:cursor-default disabled:opacity-30 active:cursor-grabbing"
+      >
+        <GripVertical className="size-4" />
+      </button>
+      <label className="flex min-w-0 flex-1 cursor-pointer items-start gap-2 py-0.5 text-sm">
+        <input
+          type="checkbox"
+          checked={s.done}
+          disabled={provisoria}
+          onChange={(e) => board.toggleSubtask(taskId, s.id, e.target.checked)}
+          className="peer sr-only"
+        />
+        <span
+          aria-hidden
+          className={cn(
+            "mt-px grid size-5 shrink-0 place-items-center rounded-md border border-border-strong peer-focus-visible:ring-2 peer-focus-visible:ring-accent",
+            s.done && "border-success bg-success text-white",
+          )}
+        >
+          {s.done ? <Check className="size-3.5" strokeWidth={3} /> : null}
+        </span>
+        <span
+          className={cn(
+            "min-w-0 wrap-break-word",
+            s.done && "text-muted-foreground line-through",
+            provisoria && "opacity-60",
+          )}
+        >
+          {s.title}
+        </span>
+      </label>
+      <button
+        type="button"
+        onClick={() => board.removeSubtask(taskId, s.id)}
+        disabled={provisoria}
+        aria-label={`Remover “${s.title}”`}
+        className="grid size-7 shrink-0 place-items-center rounded-md text-muted-foreground opacity-0 group-hover:opacity-100 hover:text-danger focus-visible:opacity-100 max-md:opacity-100"
+      >
+        <X className="size-4" />
+      </button>
+    </li>
   );
 }
 

@@ -11,7 +11,7 @@ vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("@clerk/nextjs/server", () => ({ auth: mocks.auth }));
 vi.mock("@/lib/prisma", () => ({ getPrisma: () => mocks.prisma }));
 
-const { toggleSubtask } = await import("./subtasks");
+const { reorderSubtasks, toggleSubtask } = await import("./subtasks");
 
 const colunas = [
   { id: "feito", title: "Feito", position: 2 },
@@ -90,6 +90,46 @@ describe("toggleSubtask — avanço automático", () => {
     expect(mocks.prisma.subtask.findFirst).toHaveBeenCalledWith(
       expect.objectContaining({ where: { id: "s_de_b", userId: "user_a" } }),
     );
+    expect(mocks.prisma.subtask.updateMany).not.toHaveBeenCalled();
+  });
+});
+
+describe("reorderSubtasks", () => {
+  it("grava a nova ordem só dos itens da tarefa e da conta", async () => {
+    mocks.prisma.subtask.findMany.mockResolvedValue([
+      { id: "s1" },
+      { id: "s2" },
+    ]);
+    mocks.prisma.subtask.updateMany.mockResolvedValue({ count: 1 });
+    const r = await reorderSubtasks({ taskId: "t1", orderedIds: ["s2", "s1"] });
+    expect(r).toEqual({ ok: true, data: undefined });
+    expect(mocks.prisma.subtask.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { taskId: "t1", userId: "user_a" } }),
+    );
+    expect(mocks.prisma.subtask.updateMany.mock.calls.map((c) => c[0])).toEqual(
+      [
+        {
+          where: { id: "s2", taskId: "t1", userId: "user_a" },
+          data: { position: 0 },
+        },
+        {
+          where: { id: "s1", taskId: "t1", userId: "user_a" },
+          data: { position: 1 },
+        },
+      ],
+    );
+  });
+
+  it("recusa lista que não bate com a checklist (item de outra conta ou faltando)", async () => {
+    mocks.prisma.subtask.findMany.mockResolvedValue([
+      { id: "s1" },
+      { id: "s2" },
+    ]);
+    const r = await reorderSubtasks({
+      taskId: "t1",
+      orderedIds: ["s1", "s_de_b"],
+    });
+    expect(r.ok).toBe(false);
     expect(mocks.prisma.subtask.updateMany).not.toHaveBeenCalled();
   });
 });

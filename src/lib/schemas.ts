@@ -136,6 +136,14 @@ export const reorderColumnsSchema = z.object({
     .max(50, "Ordem de colunas inválida."),
 });
 
+export const reorderSubtasksSchema = z.object({
+  taskId: id,
+  orderedIds: z
+    .array(id, { error: "Ordem da checklist inválida." })
+    .min(1, "Ordem da checklist inválida.")
+    .max(200, "Ordem da checklist inválida."),
+});
+
 const taskTitle = z
   .string({ error: "Informe o título da tarefa." })
   .trim()

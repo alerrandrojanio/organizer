@@ -19,6 +19,8 @@ export type BoardActions = {
   toggleSubtask: (taskId: string, subtaskId: string, done: boolean) => void;
   addSubtask: (taskId: string, title: string) => Promise<boolean>;
   removeSubtask: (taskId: string, subtaskId: string) => void;
+  /** Nova ordem completa da checklist (ids). */
+  reorderSubtasks: (taskId: string, orderedIds: string[]) => void;
   addTask: (columnId: string, title: string) => Promise<boolean>;
   moveTaskTo: (taskId: string, columnId: string) => void;
   renameColumn: (columnId: string, title: string) => void;

@@ -146,6 +146,26 @@ export function reorderColumns(
   return renumber(ordenadas);
 }
 
+/** Reordena a checklist de uma tarefa pela lista de ids e renumera as posições. */
+export function reorderSubtasks(
+  colunas: BoardColumn[],
+  taskId: string,
+  idsOrdenados: string[],
+): BoardColumn[] {
+  return colunas.map((c) => ({
+    ...c,
+    tasks: c.tasks.map((t) => {
+      if (t.id !== taskId) return t;
+      const porId = new Map(t.subtasks.map((s) => [s.id, s]));
+      const ordenadas = idsOrdenados.flatMap((id) => {
+        const s = porId.get(id);
+        return s ? [s] : [];
+      });
+      return { ...t, subtasks: renumber(ordenadas) };
+    }),
+  }));
+}
+
 /** Mesmo conjunto de ids, sem repetição (para validar uma reordenação). */
 export function isSameIdSet(a: string[], b: string[]): boolean {
   if (a.length !== b.length) return false;

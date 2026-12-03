@@ -234,7 +234,7 @@ function SubtaskCheck({
         onPointerDown={(e) => e.stopPropagation()}
         onKeyDown={(e) => e.stopPropagation()}
         className={cn(
-          "flex min-w-0 cursor-pointer items-center gap-2 rounded-md text-xs xl:text-[13px]",
+          "flex min-w-0 cursor-pointer items-start gap-2 rounded-md text-xs xl:text-[13px]",
           desabilitado && "cursor-default",
         )}
       >
@@ -250,7 +250,7 @@ function SubtaskCheck({
         <span
           aria-hidden
           className={cn(
-            "grid size-4 shrink-0 place-items-center rounded border border-border-strong transition-colors peer-focus-visible:ring-2 peer-focus-visible:ring-accent",
+            "mt-px grid size-4 shrink-0 place-items-center rounded border border-border-strong transition-colors peer-focus-visible:ring-2 peer-focus-visible:ring-accent",
             subtask.done && "border-success bg-success text-white",
           )}
         >
@@ -258,10 +258,9 @@ function SubtaskCheck({
         </span>
         <span
           className={cn(
-            "min-w-0 truncate",
+            "min-w-0 wrap-break-word",
             subtask.done && "text-muted-foreground line-through",
           )}
-          title={subtask.title}
         >
           {subtask.title}
         </span>

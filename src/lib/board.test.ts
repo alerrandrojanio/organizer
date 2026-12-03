@@ -13,6 +13,7 @@ import {
   matchesBoardFilter,
   moveTask,
   reorderColumns,
+  reorderSubtasks,
   shouldAutoAdvance,
 } from "./board";
 
@@ -291,5 +292,18 @@ describe("isDateRangeValid", () => {
 
   it("recusa início depois do prazo", () => {
     expect(isDateRangeValid("2026-10-31", "2026-10-30")).toBe(false);
+  });
+});
+
+describe("reorderSubtasks", () => {
+  it("reordena só a checklist da tarefa pedida e renumera as posições", () => {
+    const novo = reorderSubtasks(quadro(), "c", ["s2", "s1"]);
+    const c = novo.flatMap((col) => col.tasks).find((t) => t.id === "c");
+    expect(c?.subtasks.map((s) => [s.id, s.position])).toEqual([
+      ["s2", 0],
+      ["s1", 1],
+    ]);
+    // As outras tarefas ficam como estavam.
+    expect(novo[0].tasks).toEqual(quadro()[0].tasks);
   });
 });

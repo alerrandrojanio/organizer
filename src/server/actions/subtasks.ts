@@ -9,12 +9,18 @@ import {
   ok,
 } from "@/lib/action-result";
 import { getUserIdOrThrow } from "@/lib/auth";
-import { getNextColumnId, lastColumnId, shouldAutoAdvance } from "@/lib/board";
+import {
+  getNextColumnId,
+  isSameIdSet,
+  lastColumnId,
+  shouldAutoAdvance,
+} from "@/lib/board";
 import { getPrisma } from "@/lib/prisma";
 import { ROUTES } from "@/lib/routes";
 import {
   createSubtaskSchema,
   idSchema,
+  reorderSubtasksSchema,
   toggleSubtaskSchema,
 } from "@/lib/schemas";
 
@@ -157,6 +163,51 @@ export async function deleteSubtask(input: {
     return ok();
   } catch (error) {
     console.error("[subtasks] delete falhou:", error);
+    return fail(GENERIC_ERROR);
+  }
+}
+
+/** Recebe a nova ordem completa da checklist; só aceita exatamente os itens da tarefa. */
+export async function reorderSubtasks(input: {
+  taskId: string;
+  orderedIds: string[];
+}): Promise<ActionResult> {
+  const userId = await getUserIdOrThrow();
+  const parsed = reorderSubtasksSchema.safeParse(input);
+  if (!parsed.success) return fail(firstIssue(parsed.error));
+  const { taskId, orderedIds } = parsed.data;
+  const prisma = getPrisma();
+
+  try {
+    const atuais = await prisma.subtask.findMany({
+      where: { taskId, userId },
+      select: { id: true },
+    });
+    if (
+      atuais.length === 0 ||
+      !isSameIdSet(
+        atuais.map((s) => s.id),
+        orderedIds,
+      )
+    ) {
+      return fail(
+        "A checklist mudou em outra aba. Recarregue a página e tente de novo.",
+      );
+    }
+
+    await prisma.$transaction(
+      orderedIds.map((id, position) =>
+        prisma.subtask.updateMany({
+          where: { id, taskId, userId },
+          data: { position },
+        }),
+      ),
+    );
+
+    revalidatePath(ROUTES.work);
+    return ok();
+  } catch (error) {
+    console.error("[subtasks] reorder falhou:", error);
     return fail(GENERIC_ERROR);
   }
 }
