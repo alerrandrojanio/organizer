@@ -118,7 +118,11 @@ model Task {
   position    Int
   /// Card prioritário: aparece destacado no quadro.
   priority    Boolean   @default(false)
-  /// Prazo: dia em que a tarefa deve estar pronta, ao meio-dia UTC. Opcional.
+  /// Início: dia em que a tarefa começa, ao meio-dia UTC. Opcional; nunca
+  /// depois do prazo.
+  startDate   DateTime?
+  /// Prazo (fim): dia em que a tarefa deve estar pronta, ao meio-dia UTC.
+  /// Opcional; é ele que aparece na agenda.
   dueDate     DateTime?
   /// Etiquetas livres em minúsculas (cliente, projeto...). A cor sai do nome.
   labels      String[]  @default([])

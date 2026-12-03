@@ -5,14 +5,12 @@
 @import "tailwindcss";
 
 /* Tema escolhido pelo usuário em <html data-theme="light|dark">. */
-@custom-variant dark (
-  &:where(
+@custom-variant dark (&:where(
     [data-theme="dark"],
     [data-theme="dark"] *,
     [data-theme="black"],
     [data-theme="black"] *
-  )
-);
+  ));
 
 /* Paleta do design em anexo: creme, areia e terracota (claro). O escuro usa
    a mesma família em versão carvão quente. */

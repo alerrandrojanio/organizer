@@ -9,6 +9,7 @@ export type BoardActions = {
   /** Hoje ("yyyy-MM-dd"), vindo do servidor: o card sai igual no HTML e no navegador. */
   today: string;
   setPriority: (taskId: string, priority: boolean) => void;
+  setStartDate: (taskId: string, startDate: string | null) => void;
   setDueDate: (taskId: string, dueDate: string | null) => void;
   setLabels: (taskId: string, labels: string[]) => void;
   archiveTask: (taskId: string) => void;

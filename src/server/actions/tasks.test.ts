@@ -18,6 +18,7 @@ const {
   setTaskDueDate,
   setTaskLabels,
   setTaskPriority,
+  setTaskStartDate,
 } = await import("./tasks");
 const { reorderColumns } = await import("./columns");
 
@@ -209,6 +210,50 @@ describe("prioridade e prazo", () => {
     );
     expect(definir.dueDate.toISOString()).toBe("2026-10-30T12:00:00.000Z");
     expect(remover).toEqual({ dueDate: null });
+  });
+
+  it("salva o início ao meio-dia UTC, exigindo prazo vazio ou no mesmo dia/depois", async () => {
+    mocks.prisma.task.updateMany.mockResolvedValue({ count: 1 });
+    await setTaskStartDate({ id: "t1", startDate: "2026-10-20" });
+    await setTaskStartDate({ id: "t1", startDate: null });
+    const [definir, remover] = mocks.prisma.task.updateMany.mock.calls.map(
+      (c) => c[0],
+    );
+    expect(definir.data.startDate.toISOString()).toBe(
+      "2026-10-20T12:00:00.000Z",
+    );
+    expect(definir.where.userId).toBe("user_a");
+    expect(definir.where.OR).toEqual([
+      { dueDate: null },
+      { dueDate: { gte: definir.data.startDate } },
+    ]);
+    expect(remover.data).toEqual({ startDate: null });
+    expect(remover.where.OR).toBeUndefined();
+  });
+
+  it("recusa início depois do prazo (e prazo antes do início)", async () => {
+    // A consulta condicional não casou, mas a tarefa existe: é a regra das datas.
+    mocks.prisma.task.updateMany.mockResolvedValue({ count: 0 });
+    mocks.prisma.task.findFirst.mockResolvedValue({ id: "t1" });
+    expect(
+      await setTaskStartDate({ id: "t1", startDate: "2026-11-30" }),
+    ).toEqual({ ok: false, error: "O início não pode ser depois do prazo." });
+    expect(await setTaskDueDate({ id: "t1", dueDate: "2026-10-01" })).toEqual({
+      ok: false,
+      error: "O início não pode ser depois do prazo.",
+    });
+  });
+
+  it("início de tarefa de outra conta: não encontrada", async () => {
+    mocks.prisma.task.updateMany.mockResolvedValue({ count: 0 });
+    mocks.prisma.task.findFirst.mockResolvedValue(null);
+    expect(
+      await setTaskStartDate({ id: "t_de_b", startDate: "2026-10-20" }),
+    ).toEqual({ ok: false, error: "Tarefa não encontrada." });
+    expect(mocks.prisma.task.findFirst.mock.calls[0][0].where).toEqual({
+      id: "t_de_b",
+      userId: "user_a",
+    });
   });
 
   it("recusa data inválida e tarefa de outra conta", async () => {

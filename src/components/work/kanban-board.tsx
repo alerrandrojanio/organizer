@@ -56,6 +56,7 @@ import {
   setTaskDueDate,
   setTaskLabels,
   setTaskPriority,
+  setTaskStartDate,
 } from "@/server/actions/tasks";
 import { ArchivedTasksButton } from "./archived-tasks";
 import { type BoardActions, BoardContext, tempId } from "./board-context";
@@ -399,6 +400,13 @@ export function KanbanBoard({
       });
     },
 
+    setStartDate: (taskId, startDate) => {
+      alterarTarefa(taskId, { startDate });
+      void setTaskStartDate({ id: taskId, startDate }).then((r) => {
+        if (!r.ok) desfazer(r.error);
+      });
+    },
+
     toggleSubtask: (taskId, subtaskId, done) => {
       const { columns } = applySubtaskToggle(colunas, taskId, subtaskId, done);
       setColunas(columns);
@@ -466,6 +474,7 @@ export function KanbanBoard({
                     position: c.tasks.length,
                     priority: false,
                     labels: [],
+                    startDate: null,
                     dueDate: null,
                     ideaId: null,
                     subtasks: [],

@@ -7,6 +7,7 @@ import {
   dueDateStatus,
   getNextColumnId,
   isChecklistComplete,
+  isDateRangeValid,
   isSameIdSet,
   lastColumnId,
   matchesBoardFilter,
@@ -23,6 +24,7 @@ function quadro(): BoardColumn[] {
     description: null,
     position,
     priority: false,
+    startDate: null,
     dueDate: null,
     labels: [],
     ideaId: null,
@@ -275,5 +277,19 @@ describe("filtros do quadro", () => {
     expect(archiveCutoff(new Date("2026-10-25T12:00:00Z")).toISOString()).toBe(
       "2026-10-11T12:00:00.000Z",
     );
+  });
+});
+
+describe("isDateRangeValid", () => {
+  it("aceita datas vazias, o mesmo dia e início antes do prazo", () => {
+    expect(isDateRangeValid(null, null)).toBe(true);
+    expect(isDateRangeValid("2026-10-20", null)).toBe(true);
+    expect(isDateRangeValid(null, "2026-10-20")).toBe(true);
+    expect(isDateRangeValid("2026-10-20", "2026-10-20")).toBe(true);
+    expect(isDateRangeValid("2026-10-20", "2026-10-30")).toBe(true);
+  });
+
+  it("recusa início depois do prazo", () => {
+    expect(isDateRangeValid("2026-10-31", "2026-10-30")).toBe(false);
   });
 });

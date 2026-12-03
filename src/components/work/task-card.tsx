@@ -2,7 +2,13 @@
 
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { CalendarClock, Check, Flag, Lightbulb } from "lucide-react";
+import {
+  CalendarClock,
+  CalendarPlus,
+  Check,
+  Flag,
+  Lightbulb,
+} from "lucide-react";
 import {
   type BoardTask,
   checklistProgress,
@@ -172,8 +178,18 @@ export function TaskCardView({
         </div>
       ) : null}
 
-      {task.dueDate || task.ideaId ? (
+      {task.startDate || task.dueDate || task.ideaId ? (
         <div className="flex flex-wrap gap-1.5">
+          {task.startDate && !concluida && task.startDate > today ? (
+            <span
+              className="inline-flex w-fit items-center gap-1 rounded-full bg-surface-muted px-2 py-0.5 text-[11px] font-medium whitespace-nowrap text-muted-foreground"
+              title={`Começa em ${task.startDate.split("-").reverse().join("/")}`}
+            >
+              <CalendarPlus className="size-3" />
+              Começa {Number(task.startDate.slice(8))}{" "}
+              {MONTHS_SHORT[Number(task.startDate.slice(5, 7)) - 1]}
+            </span>
+          ) : null}
           {task.dueDate ? (
             <DueDateChip
               dueDate={task.dueDate}

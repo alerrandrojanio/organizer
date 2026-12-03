@@ -22,7 +22,12 @@ import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { DatePicker } from "@/components/ui/date-picker";
 import { Field, Input, inputClasses, Textarea } from "@/components/ui/field";
 import { Modal } from "@/components/ui/modal";
-import { type BoardTask, checklistProgress } from "@/lib/board";
+import {
+  type BoardTask,
+  checklistProgress,
+  DATE_RANGE_ERROR,
+  isDateRangeValid,
+} from "@/lib/board";
 import { defaultEndMinute } from "@/lib/calendar-layout";
 import {
   formatLongDate,
@@ -180,59 +185,62 @@ function TaskDetails({
         ) : null}
       </form>
 
-      <div className="grid gap-4 sm:grid-cols-2">
-        <Field label="Coluna" htmlFor="task-column">
-          <select
-            id="task-column"
-            value={task.columnId}
-            onChange={(e) => board.moveTaskTo(task.id, e.target.value)}
-            className={cn(inputClasses, "appearance-none")}
-          >
-            {board.columns.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.title}
-              </option>
-            ))}
-          </select>
-        </Field>
-
-        <Field
-          label="Prazo"
-          htmlFor="task-due-date"
-          hint="Dia em que a tarefa deve estar pronta."
+      <Field label="Coluna" htmlFor="task-column">
+        <select
+          id="task-column"
+          value={task.columnId}
+          onChange={(e) => board.moveTaskTo(task.id, e.target.value)}
+          className={cn(inputClasses, "appearance-none")}
         >
-          {task.dueDate ? (
-            <div className="flex min-w-0 gap-2">
-              <div className="min-w-0 flex-1">
-                <DatePicker
-                  id="task-due-date"
-                  value={task.dueDate}
-                  onChange={(iso) => board.setDueDate(task.id, iso)}
-                />
-              </div>
-              <Button
-                variant="ghost"
-                size="icon"
-                className="size-10"
-                onClick={() => board.setDueDate(task.id, null)}
-                aria-label="Remover prazo"
-                title="Remover prazo"
-              >
-                <X className="size-4" />
-              </Button>
-            </div>
-          ) : (
-            <Button
-              id="task-due-date"
-              variant="outline"
-              className="w-full justify-start"
-              onClick={() => board.setDueDate(task.id, board.today)}
-            >
-              <CalendarPlus className="size-4" />
-              Definir prazo
-            </Button>
-          )}
-        </Field>
+          {board.columns.map((c) => (
+            <option key={c.id} value={c.id}>
+              {c.title}
+            </option>
+          ))}
+        </select>
+      </Field>
+
+      <div className="grid gap-4 sm:grid-cols-2">
+        <OptionalDateField
+          label="Início"
+          id="task-start-date"
+          hint="Dia em que a tarefa começa. Opcional."
+          addLabel="Definir início"
+          removeLabel="Remover início"
+          value={task.startDate}
+          onChange={(iso) => {
+            if (!isDateRangeValid(iso, task.dueDate)) {
+              toast.error(DATE_RANGE_ERROR);
+              return;
+            }
+            board.setStartDate(task.id, iso);
+          }}
+          fallback={
+            task.dueDate && board.today > task.dueDate
+              ? task.dueDate
+              : board.today
+          }
+        />
+        <OptionalDateField
+          label="Fim (prazo)"
+          id="task-due-date"
+          hint="Dia em que deve estar pronta. É o que aparece na agenda."
+          addLabel="Definir fim"
+          removeLabel="Remover prazo"
+          value={task.dueDate}
+          onChange={(iso) => {
+            if (!isDateRangeValid(task.startDate, iso)) {
+              toast.error(DATE_RANGE_ERROR);
+              return;
+            }
+            board.setDueDate(task.id, iso);
+          }}
+          fallback={
+            task.startDate && board.today < task.startDate
+              ? task.startDate
+              : board.today
+          }
+        />
       </div>
 
       <LabelsField
@@ -456,6 +464,60 @@ function TaskDetails({
         }
       />
     </div>
+  );
+}
+
+/** Data opcional: botão "Definir" quando vazia; seletor + remover quando preenchida. */
+function OptionalDateField({
+  label,
+  id,
+  hint,
+  addLabel,
+  removeLabel,
+  value,
+  fallback,
+  onChange,
+}: {
+  label: string;
+  id: string;
+  hint: string;
+  addLabel: string;
+  removeLabel: string;
+  value: string | null;
+  /** Dia sugerido ao clicar em "Definir" (já respeita a outra data). */
+  fallback: string;
+  onChange: (iso: string | null) => void;
+}) {
+  return (
+    <Field label={label} htmlFor={id} hint={hint}>
+      {value ? (
+        <div className="flex min-w-0 gap-2">
+          <div className="min-w-0 flex-1">
+            <DatePicker id={id} value={value} onChange={onChange} />
+          </div>
+          <Button
+            variant="ghost"
+            size="icon"
+            className="size-10"
+            onClick={() => onChange(null)}
+            aria-label={removeLabel}
+            title={removeLabel}
+          >
+            <X className="size-4" />
+          </Button>
+        </div>
+      ) : (
+        <Button
+          id={id}
+          variant="outline"
+          className="w-full justify-start"
+          onClick={() => onChange(fallback)}
+        >
+          <CalendarPlus className="size-4" />
+          {addLabel}
+        </Button>
+      )}
+    </Field>
   );
 }
 

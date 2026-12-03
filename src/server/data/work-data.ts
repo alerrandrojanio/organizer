@@ -74,6 +74,7 @@ export async function getBoard(): Promise<BoardColumn[]> {
       description: t.description,
       position: t.position,
       priority: t.priority,
+      startDate: t.startDate ? toISODate(t.startDate) : null,
       dueDate: t.dueDate ? toISODate(t.dueDate) : null,
       labels: t.labels,
       ideaId: t.ideaId,

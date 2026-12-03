@@ -54,7 +54,7 @@ export function GoogleSignInButton() {
         variant="outline"
         onClick={entrar}
         disabled={indo}
-        className="w-full sm:w-fit"
+        className="w-full"
       >
         <GoogleLogo />
         {indo ? "Abrindo o Google…" : "Entrar com o Google"}

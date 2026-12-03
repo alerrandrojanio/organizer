@@ -9,7 +9,7 @@ import {
   ok,
 } from "@/lib/action-result";
 import { getUserIdOrThrow } from "@/lib/auth";
-import { lastColumnId } from "@/lib/board";
+import { DATE_RANGE_ERROR, lastColumnId } from "@/lib/board";
 import { parseISODate } from "@/lib/dates";
 import { cleanLabels } from "@/lib/labels";
 import { getPrisma } from "@/lib/prisma";
@@ -23,6 +23,7 @@ import {
   taskDueDateSchema,
   taskLabelsSchema,
   taskPrioritySchema,
+  taskStartDateSchema,
   updateTaskSchema,
 } from "@/lib/schemas";
 import { ensureBoard } from "@/server/data/work-data";
@@ -234,7 +235,19 @@ export async function setTaskPriority(input: {
   }
 }
 
-/** Define (ou remove, com null) o prazo da tarefa. */
+/**
+ * O `updateMany` não achou a tarefa: ela é de outra conta/não existe, ou o
+ * início ficaria depois do prazo?
+ */
+async function erroDeDatas(userId: string, id: string): Promise<string> {
+  const existe = await getPrisma().task.findFirst({
+    where: { id, userId },
+    select: { id: true },
+  });
+  return existe ? DATE_RANGE_ERROR : "Tarefa não encontrada.";
+}
+
+/** Define (ou remove, com null) o prazo da tarefa. Nunca antes do início. */
 export async function setTaskDueDate(input: {
   id: string;
   dueDate: string | null;
@@ -243,18 +256,56 @@ export async function setTaskDueDate(input: {
   const parsed = taskDueDateSchema.safeParse(input);
   if (!parsed.success) return fail(firstIssue(parsed.error));
   const { id, dueDate } = parsed.data;
+  const dia = dueDate ? parseISODate(dueDate) : null;
 
   try {
     const { count } = await getPrisma().task.updateMany({
-      where: { id, userId },
-      data: { dueDate: dueDate ? parseISODate(dueDate) : null },
+      // A regra vai na própria consulta: sem corrida entre ler e gravar.
+      where: {
+        id,
+        userId,
+        ...(dia
+          ? { OR: [{ startDate: null }, { startDate: { lte: dia } }] }
+          : {}),
+      },
+      data: { dueDate: dia },
     });
-    if (count === 0) return fail("Tarefa não encontrada.");
+    if (count === 0) return fail(await erroDeDatas(userId, id));
 
     revalidarQuadro();
     return ok();
   } catch (error) {
     console.error("[tasks] due date falhou:", error);
+    return fail(GENERIC_ERROR);
+  }
+}
+
+/** Define (ou remove, com null) o início da tarefa. Nunca depois do prazo. */
+export async function setTaskStartDate(input: {
+  id: string;
+  startDate: string | null;
+}): Promise<ActionResult> {
+  const userId = await getUserIdOrThrow();
+  const parsed = taskStartDateSchema.safeParse(input);
+  if (!parsed.success) return fail(firstIssue(parsed.error));
+  const { id, startDate } = parsed.data;
+  const dia = startDate ? parseISODate(startDate) : null;
+
+  try {
+    const { count } = await getPrisma().task.updateMany({
+      where: {
+        id,
+        userId,
+        ...(dia ? { OR: [{ dueDate: null }, { dueDate: { gte: dia } }] } : {}),
+      },
+      data: { startDate: dia },
+    });
+    if (count === 0) return fail(await erroDeDatas(userId, id));
+
+    revalidarQuadro();
+    return ok();
+  } catch (error) {
+    console.error("[tasks] start date falhou:", error);
     return fail(GENERIC_ERROR);
   }
 }

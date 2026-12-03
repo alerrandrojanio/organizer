@@ -171,6 +171,12 @@ export const taskDueDateSchema = z.object({
   dueDate: isoDate.nullable(),
 });
 
+export const taskStartDateSchema = z.object({
+  id,
+  /** null remove o início. */
+  startDate: isoDate.nullable(),
+});
+
 export const taskLabelsSchema = z.object({
   id,
   labels: z

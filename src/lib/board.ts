@@ -22,7 +22,9 @@ export type BoardTask = {
   position: number;
   /** Card prioritário (destacado no quadro). */
   priority: boolean;
-  /** Prazo para estar pronta, "yyyy-MM-dd". */
+  /** Início (opcional), "yyyy-MM-dd". Nunca depois do prazo. */
+  startDate: string | null;
+  /** Prazo (fim) para estar pronta, "yyyy-MM-dd". Aparece na agenda. */
   dueDate: string | null;
   /** Etiquetas em minúsculas. */
   labels: string[];
@@ -193,6 +195,17 @@ export function applySubtaskToggle(
     novas = moveTask(novas, taskId, proxima, tamanho);
   }
   return { columns: novas, advancedTo: proxima };
+}
+
+/** Mensagem quando o início cai depois do fim. */
+export const DATE_RANGE_ERROR = "O início não pode ser depois do prazo.";
+
+/** Início e prazo são opcionais; havendo os dois, o início vem antes (ou no mesmo dia). */
+export function isDateRangeValid(
+  inicio: string | null,
+  prazo: string | null,
+): boolean {
+  return !inicio || !prazo || inicio <= prazo;
 }
 
 export type DueDateStatus = "overdue" | "today" | "soon" | "later";
