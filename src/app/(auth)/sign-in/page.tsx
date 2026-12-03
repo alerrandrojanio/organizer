@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import { AppPreview } from "@/components/auth/app-preview";
 import { GoogleSignInButton } from "@/components/auth/google-sign-in-button";
+import { PasswordSignInForm } from "@/components/auth/password-sign-in-form";
 
 export const metadata: Metadata = { title: "Entrar" };
 
@@ -47,16 +48,22 @@ export default function SignInPage() {
           ))}
         </ul>
 
-        {/* O botão lê ?redirect_url= e ?error= da URL: fica dentro de Suspense. */}
+        {/* Os componentes leem ?redirect_url= e ?error= da URL: ficam dentro de Suspense. */}
         <Suspense
           fallback={
-            <div className="h-12 w-56 animate-pulse rounded-xl bg-surface-muted" />
+            <div className="h-64 animate-pulse rounded-xl bg-surface-muted" />
           }
         >
+          <PasswordSignInForm />
+          <div className="my-6 flex items-center gap-3 text-xs text-muted-foreground">
+            <span className="h-px flex-1 bg-border" />
+            ou
+            <span className="h-px flex-1 bg-border" />
+          </div>
           <GoogleSignInButton />
         </Suspense>
         <p className="mt-4 text-xs text-muted-foreground">
-          Acesso restrito: só contas Google autorizadas entram.
+          Acesso restrito: só contas autorizadas entram.
         </p>
       </div>
 

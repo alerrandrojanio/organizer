@@ -13,6 +13,11 @@ const MENSAGENS: Record<string, string> = {
   external_account_not_found: "Essa conta Google não tem acesso ao Organizer.",
   sign_up_restricted_waitlist: "Essa conta Google não tem acesso ao Organizer.",
   not_allowed_access: "Essa conta Google não tem acesso ao Organizer.",
+  form_password_incorrect: "E-mail ou senha incorretos.",
+  form_identifier_not_found: "E-mail ou senha incorretos.",
+  form_password_pwned:
+    "Essa senha apareceu em vazamentos. Troque-a pelo Clerk antes de entrar.",
+  strategy_for_user_invalid: "Essa conta não tem senha. Entre com o Google.",
   too_many_requests:
     "Muitas tentativas. Aguarde alguns minutos e tente de novo.",
   user_locked: "Conta bloqueada temporariamente por excesso de tentativas.",
